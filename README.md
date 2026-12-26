@@ -1,127 +1,121 @@
 # Rubato
 
-An AI bandmate. It listens to a band and plays bass and drums along with it, live.
+An AI bandmate for guitar players. You play, and it plays bass and drums with you, live.
 
-You play. It figures out your tempo, your chords and your key while you are playing, then joins in. If you speed up, it speeds up. If you change key, it follows.
+![Rubato playing along to a song](docs/app.png)
 
-**Why "Rubato"?** It is a music word. It means speeding up and slowing down on purpose to add feeling. Human players do it all the time and a normal backing track can't keep up. This can.
+**Why "Rubato"?** It is a music word. It means speeding up and slowing down on purpose to add feeling. A normal backing track can't keep up with that. A bandmate can.
 
-I play in a band, so I wanted to build the bandmate who never misses practice.
+I play guitar, so I wanted to build the bandmate who never misses practice.
 
-## Listen
+## Two ways to play
 
-- [`demo/band_only.flac`](demo/band_only.flac): a guitar on its own. It speeds up from 100 to 118 BPM and changes key halfway.
-- [`demo/band_plus_rubato.flac`](demo/band_plus_rubato.flac): the same guitar with Rubato playing along.
+**Freestyle.** Play anything. Rubato finds your tempo and chords, joins in with bass and drums, and follows you.
 
-Heads up: the guitar in the demo is computer made. Rubato has not been trained or tested on real recordings yet. That is coming soon (see "What is not done yet").
+**Play a song.** Give it a song you own. It splits the recording into drums, bass, vocals and guitar, then plays everything except the guitar. That part is yours. You can:
+
+- see the current chord, the next chord and a map of the whole song
+- jump to any part, or repeat one
+- slow it down without changing the pitch
+- turn the original guitar back up if you get lost
+
+Songs and recordings stay on your computer.
 
 ## The hard part
 
-Most music AI makes a song and hands it to you when it is done. This one has to answer every 11.6 milliseconds, and it can never ask the band to wait.
+Most music AI makes a song and hands it to you when it is done. This one has to produce sound every 11.6 milliseconds, and it can never ask you to wait.
 
-That creates a problem. If you wait to hear a beat before playing on it, you are already late. Same for chords. So Rubato does what human musicians do. It predicts.
+If you wait to hear a chord before playing it, you are already late. The sound card and the listening add up to about a quarter of a second. So Rubato does what human musicians do. It predicts.
 
-- **Beats:** it learns the tempo, then schedules each note before the beat lands.
-- **Chords:** bands repeat themselves. It remembers the chords so far, and when it hears a pattern it knows, it guesses the next chord before you play it.
+The second problem is that people don't play perfectly. My first version treated every missed string and every solo note as a new chord, so the bass ran all over the place. The fix was to stop believing every note:
 
-On a looping chord progression, the guessing takes the bass from being on the right chord about 75% of the time to 90 to 96%.
+1. **How much was played?** A full strum says a lot. A single note says little.
+2. **What key are we in?** In A major you expect A, D and E, not D sharp.
+3. **Where are we in the bar?** Chords usually change on strong beats.
+4. **Have we been here before?** It compares the last few beats with every earlier moment of the jam, and lets the ones that looked the same vote on what comes next.
+
+The last one is the most important. I first tried "the song repeats every 4 bars", but real players stretch, skip and noodle, so that failed. Looking for similar moments still works when the timing changes. It is the same basic idea as attention in language models.
 
 ## How it works
 
 ```
-mic -> find hits  -> tempo and beat ----\
-    -> find notes -> chord model, key ---> plan next step -> bass model -> sound out
-                  -> song memory -------/                 -> drum rules
+FREESTYLE
+guitar -> hear notes -> find beat and chords -> chord memory -> bass and drums -> speakers
+
+PLAY A SONG
+your file -> split into 4 instruments -> write down beats, chords and parts -> play it without the guitar
 ```
 
 | Part | File | What it does |
 |---|---|---|
-| Ears | `rubato/features.py` | Turns audio into "something was just hit" and "these notes are playing" |
-| Beat | `rubato/beat_tracker.py` | Finds the tempo and predicts when the next beat lands |
-| Chords | `rubato/chords.py` | Names the chord, finds the key, guesses the next chord |
-| Bass | `rubato/bass_brain.py` | A small neural network picks the next bass note |
-| Drums | `rubato/drums.py` | Simple rules. Plays softer when the band is quiet, adds fills |
-| Sound | `rubato/synth.py` | Makes the bass and drum sounds from scratch |
-| Engine | `rubato/engine.py` | Runs all of the above for every block of audio |
+| App | `rubato/app.py`, `app.html` | The sound engine, and the page you see in the browser |
+| Ears | `rubato/ears.py` | Two neural networks: one hears notes, one turns them into beats and chords |
+| Memory | `rubato/chord_memory.py` | Decides which chord to believe and what comes next |
+| Band | `rubato/band.py` | Decides when to join, what to play and when to stop |
+| Tempo | `rubato/follower.py` | Tells a relaxed feel apart from a real change of speed |
+| Players | `rubato/bassist.py`, `grooves.py` | The bass lines, drum grooves and fills |
+| Splitter | `rubato/stems.py` | Splits a song into drums, bass, vocals and guitar |
+| Songs | `rubato/songs.py` | Writes down a song's beats, chords and parts |
+| Player | `rubato/player.py` | Plays the split song at any speed, with the pitch unchanged |
 
-### The two models
+The network that hears beats and chords is a GRU trained on 632 songs from POP909. Another 71 songs were kept out of training to check it. The note hearing and the song splitting use open models made by others, see [Credits](#credits).
 
-Both are trained on [POP909](https://github.com/music-x-lab/POP909-Dataset), which is 909 pop songs with the beats and chords labelled. Both are tiny on purpose, because they have to run in real time. Both run through ONNX Runtime.
-
-**Bass model.** A GRU network with about 41,000 parameters. It picks the next bass note. It never sees real note names. Every note is counted from the root of the chord, so what it learns in C also works in F sharp. One step takes about 0.03 ms.
-
-**Chord model.** A plain network with about 16,000 parameters. It looks at how strong each of the 12 notes is during a beat and names the chord. I added it because my first version, which matched notes against fixed chord patterns, was only right about half the time on real songs.
+The first version of Rubato is still here too (`engine.py`, `chords.py`, `bass_brain.py` and friends). It worked on computer made audio but not on a real guitar, which is why I rebuilt it.
 
 ## Results
 
-Everything here comes from `scripts/evaluate.py` and the two training scripts. You can run them yourself.
+How often the bass is on the right note, old chord logic against the new chord memory, on the same recordings:
 
-### The models on songs they never saw
+| Recording | Before | After |
+|---|---|---|
+| My jam on This Love | 68% | 78% |
+| My jam on Edge of Desire (fast single note riff) | 51% | 52% |
+| Free jam | 70% | 72% |
+| Longer jam | 53% | 62% |
+| Guitar track from Sex on Fire | 65% | 72% |
+| Guitar track from All the Small Things | 73% | 75% |
+| Medley of songs * | 55% | 61% |
+| My jam on Sex on Fire * | 64% | 82% |
+| Guitar track from The Reason * | 90% | 90% |
 
-| Bass: picks the same next step as the real song | |
-|---|---|
-| Always pick the most common step | 40.5% |
-| Hand written rule (root on chord change, else hold) | 52.7% |
-| **Bass model** | **72.6%** |
+\* Not used while tuning, so these three are the fairest test.
 
-| Chords: names the right chord for a beat | |
-|---|---|
-| Pattern matching | 56.1% |
-| **Chord model** | **79.9%** |
+When I add random wrong notes to 15% of the half seconds, the new version loses at most 3 points.
 
-### Following a fake guitar band
+**How to read this:** nobody labelled these recordings by hand. For my jams, "right" means what the same system decides afterwards, when it can hear the whole recording. For the guitar tracks, it means the chords Rubato wrote down from the full song. So this measures how well it decides live compared to with hindsight. It is not a score against a human expert.
 
-A beat counts as right if it is within 70 ms of the real one. That is the normal window in beat tracking research. The first 6 seconds are skipped because it is still learning the tempo.
+**Speed:** each block is 11.6 ms of sound. Processing one takes 0.4 ms typically and 1.3 ms in the slowest 1% of cases, on a 2 core cloud CPU.
 
-| Test | Beats right (F score) | Typical timing error | Bass on right chord, with memory | Without memory |
-|---|---|---|---|---|
-| Steady 110 BPM | 0.98 | 21 ms | 96% | 76% |
-| Speeding up 95 to 130 BPM | 0.98 | 34 ms | 94% | 76% |
-| Slowing down 125 to 90 BPM | 0.99 | 6 ms | 96% | 76% |
-| Key change C to D | 0.99 | 21 ms | 90% | 73% |
-| Sudden jump 100 to 132 BPM | 0.92 | 20 ms | 92% | 75% |
+## What it still gets wrong
 
-With a plain metronome click the timing error is under 5 ms.
-
-### Following real songs, start to finish
-
-This is the whole system running on 30 POP909 songs that were kept out of training, first 60 seconds each. The songs are MIDI files turned into audio with a simple synth.
-
-| Measure | Result |
-|---|---|
-| Beats right (F score) | 0.70 |
-| Beats right if double or half tempo also counts | 0.83 |
-| Songs where it found the exact tempo | 16 of 30 |
-| Songs where it found the tempo, or double, or half | 25 of 30 |
-| Chord named right, with the chord model | 78% |
-| Chord named right, with pattern matching | 52% |
-| Bass already on the right chord when the beat starts | 59% |
-
-Real songs are harder than the fake band and the numbers show it. See the next section.
-
-### Speed
-
-Each block is 11.6 ms of audio. Processing one block takes 0.14 ms typically and 0.65 ms in the slowest 1% of cases. Measured on a 2 core cloud CPU.
-
-## What is not done yet
-
-I would rather be upfront about this.
-
-- **Not trained or tested on real sound yet.** Everything so far uses computer made audio. The models learned from songs played by a simple synth, and all the numbers above come from that same kind of audio. The live mic mode is written but I have not measured it with a real band.
-- **Real recordings are coming soon.** Next I am recording my own band, testing Rubato on those recordings, and retraining the chord model on real instruments. I will post the new numbers here, good or bad.
-- **Slow songs get counted double.** A 70 BPM ballad is often followed at 140. The beats still line up, there are just twice as many. On 5 of 30 songs the tempo was just wrong.
-- **Chord guessing needs repetition.** It works great on a 4 chord loop. On real songs, where the chords wander more, the bass is on the right chord at the start of the beat only 59% of the time. It fixes itself half a beat later, once it has heard the chord.
+- **Fast single note riffs.** On Edge of Desire the bass is right only about half the time. The chords change faster than it can be sure.
+- **It can count at half or double speed.** Press `D` in freestyle to switch. For a song, type the BPM when you add it.
 - **4 beats per bar only.** No waltzes.
-- **Drums are rules.** Only the bass and the chords are learned.
-- **Use headphones.** If Rubato comes out of speakers, the mic hears it and it starts following itself.
+- **Only major and minor chords.** A G7 is just a G.
+- **Built for Mac.** I have not tried it on Windows or Linux with a real guitar.
 
 ## Run it
+
+You need Python, a guitar and an audio interface.
 
 ```bash
 git clone https://github.com/JulianMunozCarrera/rubato
 cd rubato
 pip install -r requirements.txt
+python -m rubato.app
 ```
+
+It opens in your browser, but everything runs on your own computer. The first time you add a song, it downloads the splitter (about 90 MB).
+
+| Key | Play a song | Freestyle |
+|---|---|---|
+| `Space` | Start or pause | Tap 4 times to set the speed |
+| `R` | Start over | Start over |
+| `←` `→` | Previous or next part | |
+| `L` | Repeat this part | |
+| `H` | | Hold this chord |
+| `F` | | Drum fill |
+| `D` | | Half or double speed |
 
 Run the tests:
 
@@ -129,45 +123,13 @@ Run the tests:
 python -m pytest
 ```
 
-Make the demo clip:
-
-```bash
-python scripts/make_demo.py
-```
-
-Play along with any recording:
-
-```bash
-python scripts/play_along.py my_band.wav --out with_rubato.wav
-```
-
-Play live (mic in, headphones out):
-
-```bash
-pip install sounddevice
-python -m rubato.live
-```
-
-Retrain the models:
-
-```bash
-pip install torch pretty_midi onnx
-git clone https://github.com/music-x-lab/POP909-Dataset data/POP909-Dataset
-python scripts/train_bass.py --data data/POP909-Dataset/POP909
-python scripts/train_chords.py --data data/POP909-Dataset/POP909
-```
-
-Run the full report:
-
-```bash
-python scripts/evaluate.py --pop909 data/POP909-Dataset/POP909
-```
-
 ## Why this is a bit like a brain
 
-I started in neuroscience before moving to computer science. When people tap along to music, they tap slightly before the beat, not after it. The brain predicts the beat instead of reacting to it. This project ended up working the same way, because reacting is too slow for a computer too.
+I started in neuroscience before moving to computer science. When people tap along to music, they tend to tap slightly before the beat, not after it. The brain predicts the beat instead of reacting to it. This project ended up working the same way, because reacting is too slow for a computer too.
 
 ## Credits
 
-- [POP909 dataset](https://github.com/music-x-lab/POP909-Dataset) by Music X Lab (MIT license)
-- Key fingerprints from Krumhansl and Kessler (1982)
+- [Basic Pitch](https://github.com/spotify/basic-pitch) by Spotify, for hearing notes (Apache 2.0)
+- [KUIELab-MDX-Net](https://github.com/kuielab/mdx-net), for splitting songs
+- [POP909](https://github.com/music-x-lab/POP909-Dataset) by Music X Lab, for training (MIT)
+- [Virtuosity Drums](https://github.com/sfzinstruments/virtuosity_drums) and [Black and Blue Basses](https://github.com/sfzinstruments/karoryfer.black-and-blue-basses), for the freestyle drum and bass sounds (CC0)

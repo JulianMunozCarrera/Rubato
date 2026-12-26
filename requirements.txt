@@ -1,4 +1,5 @@
 numpy
 onnxruntime
 soundfile
+sounddevice
 pytest
