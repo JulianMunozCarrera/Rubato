@@ -3,3 +3,8 @@ __pycache__/
 data/
 *.wav
 with_rubato.*
+songs/
+*.m4a
+*.mp3
+takes/
+models/kuielab_*

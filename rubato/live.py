@@ -22,6 +22,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--delay-ms", type=float, default=None,
                         help="time for sound to go out and come back in. Leave empty to use what the sound card reports.")
+    parser.add_argument("--input", type=int, default=1, help="which input on your audio interface the instrument is plugged into")
     parser.add_argument("--no-bass", action="store_true")
     parser.add_argument("--no-drums", action="store_true")
     parser.add_argument("--volume", type=float, default=0.8)
@@ -34,9 +35,9 @@ def main():
         if engine is None:
             speakers[:] = 0
             return
-        speakers[:, 0] = args.volume * engine.process(mic[:, 0])
+        speakers[:] = args.volume * engine.process(mic[:, args.input - 1])[:, None]
 
-    with sd.Stream(samplerate=SAMPLE_RATE, blocksize=BLOCK, channels=1, dtype="float32",
+    with sd.Stream(samplerate=SAMPLE_RATE, blocksize=BLOCK, channels=(args.input, 2), dtype="float32",
                    latency="low", callback=on_audio) as stream:
         if args.delay_ms is None:
             delay = sum(stream.latency)  # mic delay + speaker delay
