@@ -97,3 +97,19 @@ def test_plugging_in_a_new_device_and_choosing(monkeypatch):
     studio.do({"do": "sound", "guitar": "MacBook Pro Microphone", "speakers": "Scarlett Solo USB"})
     assert opened[-1] == (0, 2) and studio.echo
     json.dumps(studio.state())
+
+
+def test_the_strings_on_screen_are_the_ones_you_play():
+    from rubato.tuner import strings
+    pitches = np.zeros(88)
+    pitches[np.array([40, 47, 52, 56, 59, 64]) - 21] = 0.9          # an open E chord
+    assert strings(pitches) == [0.9] * 6
+    assert strings(np.zeros(88)) == [0.0] * 6
+
+
+def test_come_in_now_reaches_the_band():
+    studio = app.Studio()
+    studio.do({"do": "jam"})
+    studio.do({"do": "come_in"})
+    assert studio.band.asked
+    studio.do({"do": "leave"})

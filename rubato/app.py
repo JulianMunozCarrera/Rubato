@@ -274,6 +274,8 @@ class Studio:
                 band.toggle_repeat()
         elif what == "tap":
             band.tap()
+        elif what == "come_in":
+            band.come_in()
         elif what == "feel":
             band.half_or_double()
         elif what == "again":
@@ -361,6 +363,7 @@ class Studio:
                      "style": band.drummer.style, "hold": band.hold, "knows": round(band.harmony.known, 2),
                      "counted": min(4, max(len(band.strums), len(band.taps))) if not band.playing else 0,
                      "take": len(self.guitar) * BLOCK // SAMPLE_RATE})
+        base["strings"] = tuner.strings(band.ears.pitches)
         guess = getattr(band, "guess", (0, 0))
         base["guess"] = [round(float(guess[0])), round(float(guess[1]), 2)]
         if band.playing:
@@ -371,6 +374,11 @@ class Studio:
             base["chord"] = chord_name(*band.chord)
             base["resting"] = band.resting
             base["level"] = band.level
+            base["sure"] = round(band.harmony.sure, 2)
+            base["listening"], base["drums"], base["asked"] = not band.bass_in, band.joined, band.asked
+            if not band.bass_in:
+                base["heard"] = [name_of(c) for c in band.harmony.so_far()][-8:]
+                base["progress"] = round(band.progress, 2)
         return base
 
 
@@ -496,7 +504,7 @@ def open_window(address, server):
         return False
     threading.Thread(target=server.serve_forever, daemon=True).start()
     webview.settings["ALLOW_DOWNLOADS"] = True
-    webview.create_window("Rubato", address, width=1240, height=860, min_size=(760, 640), background_color="#ea4c33")
+    webview.create_window("Rubato", address, width=1240, height=860, min_size=(760, 640), background_color="#2b0a08")
     webview.start()
     return True
 

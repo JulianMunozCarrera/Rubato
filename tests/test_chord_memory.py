@@ -53,3 +53,41 @@ def test_a_solo_over_the_chords_does_not_move_the_band():
     slips = {n: heard(lead[n % 8], full=False) for n in range(48, 64)}
     chosen = play(Harmony(), song, slips)
     assert np.mean([a == b for a, b in zip(chosen[48:], song[48:])]) > 0.85
+
+
+def test_moving_one_finger_is_still_the_same_chord():
+    """Creep: over a B you lift a finger and it becomes Bsus4. The bass must not care."""
+    G, B, C, CM = 7, 11, 0, 12
+
+    def accent(chord, trick):
+        root = chord % 12
+        votes, picture = heard(trick)                        # the network is fooled
+        picture[36:72] = 0
+        picture[36 + root] = 0.9                             # but the low note stays, and its fifth
+        picture[48 + (root + 7) % 12] = picture[48 + (root + 5) % 12] = 0.9
+        return votes, picture
+
+    song = ([G] * 16 + [B] * 16 + [C] * 16 + [CM] * 16) * 3
+    slips = {n: accent(B, 4) for n in range(16, 192) if song[n] == B and n % 8 in (3, 4)}
+    chosen = play(Harmony(), song, slips)
+    assert all(chosen[n] % 12 == B for n in slips if n > 64)
+
+
+def test_knows_when_the_song_came_around():
+    harmony = Harmony()
+    song = ([7] * 16 + [11] * 16 + [0] * 16 + [12] * 16) * 2          # Creep: 8 bars
+    when = 0
+    for number, chord in enumerate(song):
+        harmony.choose(number)
+        harmony.hear(number, *heard(chord))
+        when = when or (number + 1) * bool(harmony.heard_round())
+    assert 64 < when <= 80 and harmony.heard_round() == 64
+    assert harmony.so_far()[:3] == [7, 11, 0]
+
+
+def test_a_restart_keeps_the_memory():
+    harmony = Harmony()
+    song = ([A] * 4 + [E] * 4 + [FSM] * 4 + [D] * 4) * 4
+    play(harmony, song)
+    harmony.carry_on(0)
+    assert np.mean([a == b for a, b in zip(play(harmony, song), song)]) > 0.9

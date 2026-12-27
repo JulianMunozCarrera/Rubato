@@ -8,7 +8,11 @@
 <meta name="description" content="Rubato listens to your guitar and plays live drums and bass with you.">
 <style>
 @font-face{font-family:Archivo;src:url(archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}
-:root{color-scheme:light dark;--red:light-dark(#ea4c33,#a92a17);--on:light-dark(#1a0d0a,#fff1ec);--blue:light-dark(#a9d7ea,#14404f);--ink:light-dark(#16120f,#f7f0ea);--bg:light-dark(#fff,#15110f);--dim:light-dark(#5a514b,#b9aea6);--gold:#ffd04a;--line:light-dark(#d9d2cc,#3a322d)}
+/* The three colours of a sunburst guitar: light, wood and edge. They change with the chord. */
+@property --light{syntax:"<color>";inherits:true;initial-value:#f2a52b}
+@property --wood{syntax:"<color>";inherits:true;initial-value:#b8401a}
+@property --edge{syntax:"<color>";inherits:true;initial-value:#2b0a08}
+:root{color-scheme:light dark;--red:light-dark(#b8401a,#8f2f12);--on:#fff;--blue:light-dark(#f6f1f0,#25130f);--ink:light-dark(#250d0a,#fbeee6);--bg:light-dark(#fff,#170b0a);--dim:light-dark(#6b514b,#c9aea4);--gold:#f2a52b;--line:light-dark(#e2d8d5,#40261f)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0;margin:0}
 body{background:var(--bg);color:var(--ink);font:17px/1.55 Archivo,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
@@ -23,56 +27,47 @@ p{max-width:62ch}a{color:inherit}
 </head>
 <body>
 <style>
-.hero{background:var(--red);color:var(--on);padding-bottom:0}
+/* the guitar: a sunburst with six strings across it */
+.burst{position:relative;isolation:isolate;color:#fff;overflow:hidden;background:var(--edge);transition:--light .3s,--wood .3s,--edge .3s}
+.wood,.glow,.shade,.burst canvas{position:absolute;inset:0;z-index:-1;pointer-events:none}
+.wood{background:radial-gradient(ellipse 78% 105% at 76% 46%,var(--light) 0,color-mix(in oklab,var(--light),var(--wood)) 26%,var(--wood) 48%,color-mix(in oklab,var(--wood),var(--edge)) 70%,var(--edge) 96%)}
+.glow{background:radial-gradient(ellipse 60% 80% at 76% 46%,#fffc,#fff8 25%,#fff3 55%,#fff1 78%,#fff0);mix-blend-mode:soft-light;opacity:.35}
+.shade{background:var(--edge);opacity:0;transition:opacity .9s}
+.burst canvas{width:100%;height:100%}
 nav{display:flex;align-items:center;gap:22px;margin-bottom:clamp(24px,4vw,48px)}nav b{font-size:24px;font-weight:900;font-stretch:118%;margin-right:auto}nav a{font-weight:600;text-decoration:none}nav a:hover{text-decoration:underline}
-.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(20px,4vw,56px);align-items:end}
-.say{padding-bottom:clamp(30px,5vw,70px)}.say p{font-size:19px;margin:18px 0 26px;max-width:40ch}.say small{display:block;margin-top:12px;font-size:15px}
-.stage{display:block;width:100%;height:auto}
-.stage g{transform-box:fill-box}.hit{animation:hit .16s ease-out}@keyframes hit{0%{transform:scale(1.045)}100%{transform:none}}
-.pads{background:#16120f;color:#fff}.pads .in{display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:20px 0}
-.pads .band{padding-block:0}.pads p{flex:1 1 220px;font-size:16px}.pads div.k{display:flex;flex-wrap:wrap;gap:8px}
-.k button{min-width:58px;height:54px;border:0;border-radius:9px;background:#3a302a;color:#fff;font:800 20px Archivo,sans-serif;cursor:pointer}.k button:hover{background:#574940}.k button[aria-pressed=true]{background:var(--gold);color:#16120f}
+.say{min-height:min(66vh,620px);display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;padding-bottom:44px}
+.say h1{font-size:clamp(44px,8vw,120px);font-weight:750;font-stretch:112%;letter-spacing:-.025em;line-height:.92;max-width:10ch}
+.say p{font-size:20px;margin:22px 0 26px;max-width:42ch}.say small{display:block;margin-top:12px;font-size:15px}
+.hero .btn{background:#fff;color:#250d0a}.hero .btn:hover{background:#fbe3cf}.hero :focus-visible{outline-color:#fff}
+.pads{border-top:2px solid #ffffff73;padding-block:20px 30px;display:flex;flex-wrap:wrap;gap:14px;align-items:center}.pads p{flex:1 1 240px;font-size:16px}
+.k{display:flex;flex-wrap:wrap;gap:8px}.k button{min-width:62px;height:54px;border:0;border-radius:27px;background:#00000052;color:#fff;font:700 20px Archivo,sans-serif;cursor:pointer}.k button:hover{background:#0000008c}.k button[aria-pressed=true]{background:#fff;color:#250d0a}
 #stop{background:none;font-size:16px;font-weight:600;text-decoration:underline}
-@media(max-width:760px){.top{grid-template-columns:1fr}.say{padding-bottom:0}nav a:not(:last-child){display:none}}
+@media(max-width:760px){nav a:not(:last-child){display:none}}
 </style>
-<header class="hero">
+<header class="hero burst" id="burst"><div class="wood"></div><div class="glow" id="glow"></div><canvas id="strings" aria-hidden="true"></canvas>
 <div class="band" style="padding-bottom:0;padding-top:24px"><div class="in">
 <nav><b>Rubato</b><a href="#how">How it works</a><a href="#price">Pricing</a><a href="#questions">Questions</a><a class="in-link" href="signin">Sign in</a></nav>
-<div class="top">
 <div class="say">
 <h1>Play guitar. The band follows you.</h1>
-<p>Rubato listens while you play and joins in with live drums and bass. No backing track, no setup, no drummer who cancels.</p>
+<p>Rubato learns your riff while you play, then comes in with live drums and bass. No backing track, no setup, no drummer who cancels.</p>
 <a class="btn" href="https://github.com/JulianMunozCarrera/rubato/releases">Get it for Mac</a>
 <small>Free during early access</small>
 </div>
-<svg class="stage" viewBox="0 0 640 430" role="img" aria-label="A drum kit and a bass amp on a stage, with an empty spotlight at the front for you">
-<ellipse cx="330" cy="372" rx="310" ry="58" fill="#16120f" opacity=".22"/>
-<path d="M20 372a310 58 0 0 1 620 0" fill="none"/>
-<g id="amp"><rect x="34" y="150" width="150" height="206" rx="12" fill="#1d3f4c"/><rect x="34" y="150" width="150" height="46" rx="12" fill="#cfe9f3"/><g fill="#16120f"><circle cx="62" cy="173" r="7"/><circle cx="86" cy="173" r="7"/><circle cx="110" cy="173" r="7"/></g><circle cx="156" cy="173" r="5" fill="#ff5238"/><rect x="46" y="206" width="126" height="138" rx="6" fill="#0f2730"/><circle cx="109" cy="275" r="56" fill="#17343f"/><circle cx="109" cy="275" r="44" fill="#0c1f27"/><circle cx="109" cy="275" r="17" fill="#2c5a6a"/><path d="M76 238a50 50 0 0 1 40-14" stroke="#3d7488" stroke-width="5" fill="none" stroke-linecap="round"/></g>
-<g stroke="#e9e2dc" stroke-width="6" stroke-linecap="round"><path d="M236 118v226M212 362l24-30 24 30M596 96v248M572 362l24-30 24 30"/></g>
-<g id="hat"><path d="M178 118q58-24 116 0q-58 10-116 0z" fill="#ffd04a"/><path d="M178 126q58 22 116 0q-58-8-116 0z" fill="#d79c18"/></g>
-<g id="crash"><path d="M512 104q74-44 130-14q-52 32-130 14z" fill="#ffd04a"/><path d="M512 104q74 10 130-14q-52 32-130 14z" fill="#d79c18"/></g>
-<g id="toms"><rect x="318" y="118" width="96" height="70" rx="10" fill="#fff"/><path d="M318 160h96v18a10 10 0 0 1-10 10h-76a10 10 0 0 1-10-10z" fill="#d9d2cc"/><ellipse cx="366" cy="120" rx="50" ry="15" fill="#f7f0ea" stroke="#16120f" stroke-width="4"/><rect x="432" y="122" width="100" height="72" rx="10" fill="#fff"/><path d="M432 164h100v20a10 10 0 0 1-10 10h-80a10 10 0 0 1-10-10z" fill="#d9d2cc"/><ellipse cx="482" cy="124" rx="52" ry="15" fill="#f7f0ea" stroke="#16120f" stroke-width="4"/></g>
-<g id="kick"><circle cx="424" cy="272" r="98" fill="#16120f"/><circle cx="424" cy="272" r="88" fill="#fff"/><path d="M424 360a88 88 0 0 0 76-132a88 88 0 0 1-128 118a88 88 0 0 0 52 14z" fill="#ece4dd"/><text x="424" y="286" text-anchor="middle" font-family="Archivo,Arial,sans-serif" font-weight="900" font-size="40" fill="#ea4c33">Rubato</text><path d="M346 350l-26 22M502 350l26 22" stroke="#16120f" stroke-width="8" stroke-linecap="round"/></g>
-<g id="snare"><path d="M288 262v82M268 362l20-24 20 24" stroke="#e9e2dc" stroke-width="6" stroke-linecap="round"/><rect x="236" y="222" width="104" height="44" rx="7" fill="#7cc4df"/><path d="M236 248h104v11a7 7 0 0 1-7 7h-90a7 7 0 0 1-7-7z" fill="#4e9cb9"/><ellipse cx="288" cy="222" rx="54" ry="14" fill="#f7f0ea" stroke="#16120f" stroke-width="4"/></g>
-<ellipse cx="208" cy="396" rx="92" ry="20" fill="#ffd04a"/><text x="208" y="403" text-anchor="middle" font-family="Archivo,Arial,sans-serif" font-weight="800" font-size="19" fill="#16120f">You</text>
-<path d="M176 342q36 14 20 34" fill="none" stroke="#16120f" stroke-width="5" stroke-linecap="round"/>
-</svg>
-</div></div></div>
-<div class="pads"><div class="band"><div class="in"><p id="tell">Try a toy version. Press a chord, then change it whenever you like. The bass follows.</p><div class="k" id="k"></div></div></div></div>
+<div class="pads"><p id="tell">Try a toy version. Press a chord, then change it whenever you like. The bass follows.</p><div class="k" id="k"></div></div>
+</div></div>
 </header>
 
 <style>
 .how ol{list-style:none;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(20px,3vw,44px)}
 .how li{border-top:6px solid var(--red);padding-top:16px}.how p{color:var(--dim)}
 .strip{margin-top:clamp(36px,5vw,64px);display:grid;gap:6px}.strip h3{margin-bottom:10px}
-.r{display:grid;grid-template-columns:110px minmax(0,1fr);align-items:center;gap:12px;font-weight:600}.r div{display:flex;gap:3px}.r i{flex:1;height:44px;border-radius:5px;display:grid;place-items:center;font-style:normal;font-weight:800;background:var(--blue)}.r i.x{background:var(--red);color:#fff;font-size:14px}.r i.q{background:none;border:2px dashed var(--line)}
+.r{display:grid;grid-template-columns:110px minmax(0,1fr);align-items:center;gap:12px;font-weight:600}.r div{display:flex;gap:3px}.r i{flex:1;height:44px;border-radius:5px;display:grid;place-items:center;font-style:normal;font-weight:700;background:var(--blue)}.r i.x{background:var(--red);color:#fff;font-size:14px}.r i.q{background:none;border:2px dashed var(--line)}
 @media(max-width:760px){.how ol{grid-template-columns:1fr}.r{grid-template-columns:1fr;gap:4px}}
 </style>
 <section class="band how" id="how"><div class="in">
 <h2>It plays with you, not at you</h2>
 <ol>
-<li><h3>Start playing</h3><p>Use an audio interface or just your Mac's microphone. Rubato usually finds your tempo and chords and joins in within about 10 seconds.</p></li>
+<li><h3>Start playing</h3><p>Use an audio interface or just your Mac's microphone. Rubato listens quietly at first, and comes in once your riff has come around. In a hurry? Count it in with 4 muted hits.</p></li>
 <li><h3>Change your mind</h3><p>Play something new, slow down, dig in or play softly. The bass follows your chords and the drums follow your energy.</p></li>
 <li><h3>See yourself improve</h3><p>Every jam is recorded on your Mac. Make a free account to see your practice time, your streak and your favourite chords.</p></li>
 </ol>
@@ -87,7 +82,7 @@ nav{display:flex;align-items:center;gap:22px;margin-bottom:clamp(24px,4vw,48px)}
 <style>
 .home{background:var(--blue)}.home .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,5vw,80px);align-items:center}
 .home ul{list-style:none;padding:0;display:grid;gap:18px}.home li{padding-bottom:18px;border-bottom:2px solid color-mix(in srgb,var(--ink) 22%,transparent)}.home li:last-child{border:0}
-.app{background:#131017;color:#f6efe4;border-radius:14px;padding:clamp(18px,3vw,30px);font-weight:600}.app small{color:#a99fb0;font-size:15px;font-weight:400}.app b{display:block;font:900 clamp(96px,15vw,170px)/.9 Archivo,sans-serif;font-stretch:100%;margin:22px 0}.app div{display:flex;gap:9px}.app i{flex:0 0 40px;height:12px;border-radius:6px;background:#352d3d}.app i.on{background:#ffb22e}
+.app{background:radial-gradient(ellipse 90% 110% at 85% 40%,#f2a52b,#b8401a 52%,#2b0a08);color:#fff;border-radius:14px;padding:clamp(18px,3vw,30px);font-weight:600}.app small{color:#fff;font-size:15px;font-weight:400}.app b{display:block;font:900 clamp(96px,15vw,170px)/.9 Archivo,sans-serif;font-stretch:100%;margin:22px 0}.app div{display:flex;gap:9px}.app i{flex:0 0 40px;height:6px;border-radius:6px;background:#ffffff47}.app i.on{background:#fff}
 @media(max-width:760px){.home .in{grid-template-columns:1fr}}
 </style>
 <section class="band home"><div class="in">
@@ -135,9 +130,28 @@ $('k').innerHTML=chords.map((c,i)=>`<button id="c${i}" aria-pressed="false">${c[
 const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer;
 function play(n,t,v,len){const s=ac.createBufferSource(),g=ac.createGain();s.buffer=snd[n];g.gain.setValueAtTime(v,t);if(len){g.gain.setValueAtTime(v,t+len);g.gain.linearRampToValueAtTime(0,t+len+.04)}s.connect(g).connect(ac.destination);s.start(t)}
 function guitar(notes,t){notes.forEach((m,i)=>{const o=ac.createOscillator(),g=ac.createGain(),f=ac.createBiquadFilter();o.type='sawtooth';o.frequency.value=440*2**((m-69)/12);f.type='lowpass';f.frequency.setValueAtTime(2200,t);f.frequency.exponentialRampToValueAtTime(500,t+.9);const a=t+i*.014;g.gain.setValueAtTime(0,a);g.gain.linearRampToValueAtTime(.045,a+.004);g.gain.exponentialRampToValueAtTime(.0008,a+1.5);o.connect(f).connect(g).connect(ac.destination);o.start(a);o.stop(a+1.6)})}
-function bump(id,t){setTimeout(()=>{const e=$(id);e.classList.remove('hit');e.getBoundingClientRect();e.classList.add('hit')},Math.max(0,(t-ac.currentTime)*1000))}
-function tick(){while(at<ac.currentTime+.12){const p=step%16;if(p%4===0&&next!==null){now=next;next=null;guitar(chords[now][2],at);$('achord').textContent=chords[now][0]}else if(p===0)guitar(chords[now][2],at);
-if(step>=8){if(p===0||p===8||p===10){play('kick',at,.75);bump('kick',at)}if(p===4||p===12){play('snare',at,.6);bump('snare',at)}if(p%2===0){play('hat',at,p%4?.13:.22);bump('hat',at)}if([0,3,6,8,10,14].includes(p)){play('b'+chords[now][1],at,.62,sec*1.7);bump('amp',at)}}
+const strum=()=>wires.forEach(s=>s.swing=15-s.i);
+function pulse(t){if(!calm.matches)setTimeout(()=>$('glow').animate([{opacity:.9},{opacity:.35}],{duration:420,easing:'ease-out'}),Math.max(0,(t-ac.currentTime)*1000))}
+const calm=matchMedia('(prefers-reduced-motion:reduce)'),hue={C:60,D:80,E:12,F:305,G:155,A:38};
+// Every chord is a guitar finish, just like in the app.
+function paint(c){const h=hue[c[0]],m=c.endsWith('m')?.6:1,cool=h>120&&h<260,t=cool?14:-22,k=cool?m*.68:m,p=$('burst').style;p.setProperty('--light',`oklch(${m<1?.72:.8} ${.155*k} ${h})`);p.setProperty('--wood',`oklch(.5 ${.165*k} ${h+t})`);p.setProperty('--edge',`oklch(.2 ${.065*k} ${h+1.4*t})`)}
+const wires=[5,4.2,3.4,2.4,1.8,1.4].map((w,i)=>({w,i,swing:0}));
+function path(pen,y,bend,W){pen.beginPath();pen.moveTo(-9,y);pen.quadraticCurveTo(W*.62,y+2*bend,W+9,y);pen.stroke()}
+const line=(H,i)=>H*.4+(i-2.5)*Math.min(58,H*.09);
+function strings(now){
+  requestAnimationFrame(strings);const box=$('strings'),ratio=Math.min(2,devicePixelRatio||1),W=box.clientWidth,H=box.clientHeight,pen=box.getContext('2d');if(scrollY>H)return;
+  if(box.width!==Math.round(W*ratio)||box.height!==Math.round(H*ratio)){box.width=Math.round(W*ratio);box.height=Math.round(H*ratio)}
+  pen.setTransform(ratio,0,0,ratio,0,0);pen.clearRect(0,0,W,H);const fade=pen.createLinearGradient(0,0,W,0);
+  fade.addColorStop(0,'#ffffff2e');fade.addColorStop(.42,'#ffffff66');fade.addColorStop(.76,'#fffffff2');fade.addColorStop(1,'#ffffff8c');
+  for(const s of wires){s.swing*=.965;const y=line(H,s.i),a=calm.matches?0:s.swing,wave=Math.sin(now/(17-s.i))*a;pen.lineWidth=s.w;
+    pen.strokeStyle='#00000047';path(pen,y+5+s.w,wave,W);pen.strokeStyle=fade;if(a>.6){pen.globalAlpha=.3;path(pen,y,a,W);path(pen,y,-a,W);pen.globalAlpha=1}path(pen,y,wave,W)}
+}
+let mouse=null;
+$('burst').addEventListener('pointermove',e=>{const b=$('burst').getBoundingClientRect(),y=e.clientY-b.top;if(mouse!=null)for(const s of wires)if((mouse-line(b.height,s.i))*(y-line(b.height,s.i))<0)s.swing=Math.max(s.swing,11-s.i);mouse=y});
+$('burst').addEventListener('pointerleave',()=>mouse=null);
+requestAnimationFrame(strings);
+function tick(){while(at<ac.currentTime+.12){const p=step%16;if(p%4===0&&next!==null){now=next;next=null;guitar(chords[now][2],at);$('achord').textContent=chords[now][0];paint(chords[now][0]);strum()}else if(p===0){guitar(chords[now][2],at);strum()}
+if(step>=8){if(p===0||p===8||p===10){play('kick',at,.75);pulse(at)}if(p===4||p===12){play('snare',at,.6)}if(p%2===0){play('hat',at,p%4?.13:.22)}if([0,3,6,8,10,14].includes(p)){play('b'+chords[now][1],at,.62,sec*1.7)}}
 if(p%4===0){const b=p/4,w=at;setTimeout(()=>[...$('abeats').children].forEach((e,i)=>e.classList.toggle('on',i===b)),Math.max(0,(w-ac.currentTime)*1000))}step++;at+=sec}}
 async function press(i){try{ac=ac||new (window.AudioContext||webkitAudioContext)();await ac.resume();if(!snd.kick)for(const n in B)snd[n]=await ac.decodeAudioData(bytes(B[n]))}catch(e){$('tell').textContent='This browser blocked the sound.';return}
 chords.forEach((c,k)=>$('c'+k).setAttribute('aria-pressed',k===i));next=i;if(!timer){now=i;step=0;at=ac.currentTime+.05;timer=setInterval(tick,25);$('stop').hidden=false;$('tell').textContent='You lead. The real app does this with your guitar.'}}

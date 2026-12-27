@@ -2,7 +2,8 @@
 The band. It decides when to come in, what to play and when to stop.
 
 The rules are the ones a good human rhythm section uses:
-  - Listen first. Come in on beat 1, once you are sure where it is.
+  - Listen first. Play along silently in your head, and come in on beat 1
+    once you know the tempo AND your guesses about the chords are right.
   - Once playing, hold the groove. Follow the guitarist gently.
   - Remember the chords, so you can change WITH them, not after.
   - Play softer when they play softer, harder when they dig in.
@@ -25,6 +26,9 @@ SOFTEST = 0.006        # guitar quieter than this counts as silence
 THINK_EVERY = 6        # blocks, so about 14 times a second
 ENTER_SURE = 0.6       # how sure to be before coming in
 ENTER_WAIT = 1.8       # and for how long
+READY = 0.6            # how often our guesses must be right before you can hear us
+HOP = (32, 110)        # how often you must insist before we hop to your beat: silent, and when you can hear us
+LISTEN_MOST = (8, 22)   # come in after this many bars or seconds, even if the chords never repeat
 SWITCH = (0.7, 4.5)    # same, but for jumping to a new speed in the middle of a song
 
 
@@ -38,7 +42,7 @@ def as_number(chord):
 
 class Band:
     def __init__(self, sound_delay=0.0, style="rock", bpm=None, chart=None, follow=True,
-                 bass=True, drums=True, drum_volume=1.0, bass_volume=1.0, seed=0, microphone=False, live=False, song=None, from_bar=1, find_part=False):
+                 bass=True, drums=True, drum_volume=1.0, bass_volume=1.0, seed=0, microphone=False, live=False, song=None, from_bar=1, find_part=False, listen=True):
         self.sound_delay = sound_delay
         self.song = song             # a song from songs.py, or None to just jam
         self.from_bar = from_bar
@@ -69,6 +73,10 @@ class Band:
         self.changes, self.last_heard = [], -1   # when your chords changed
         self.resting = False         # True when the drums stay out in this part of the song
         self.playing = False
+        # From `playing` on we count along and guess the chords. From `joined` on you can hear it.
+        self.listen = listen and not chart and not song      # with a song or a chord chart we know enough
+        self.joined, self.bass_in, self.joined_at, self.asked = False, False, None, False
+        self.started_listening = self.stopped = 0.0
         self.period = self.start_period = 0.0
         self.next_step = 0.0         # when the next 16th note lands
         self.step = 0                # counts 16th notes, 0 = beat 1 of the first bar
@@ -115,7 +123,7 @@ class Band:
         # Through a microphone every drum hit leaves a tiny click behind, even after echo
         # cancelling. So don't trust one loud moment, ask how full the last second was.
         self.presence += 0.013 * ((loudness > SOFTEST) - self.presence)
-        there = loudness > SOFTEST and (not self.microphone or not self.playing or self.presence > 0.3)
+        there = loudness > SOFTEST and (not self.microphone or not self.joined or self.presence > 0.3)
         if there:
             self.quiet_for = 0.0
             self.usual += 0.0006 * (loudness - self.usual)
@@ -191,7 +199,7 @@ class Band:
         if self.strums and self.now - self.strums[-1] > 1.4:
             self.strums = []
         # A muted hit dies at once. A note of a riff keeps ringing, so that is no count-in.
-        if self.strums and self.dip > 0.3 * self.hit_level:
+        if self.strums and self.dip > 0.15 * self.hit_level:
             self.strums = []
         self.dip, self.hit_level = 1.0, loudness
         self.strums = self.strums[-7:] + [self.now - 0.012]
@@ -229,6 +237,7 @@ class Band:
         else:
             self.start(period, beat_one)
         self.led = True
+        self.join(bass=not self.listen or self.bass_in)      # you gave us the beat, but not the chords
         self.again = (self.period, beat_one)
 
     def start(self, period, beat_one):
@@ -240,16 +249,51 @@ class Band:
             self.step += 4
         self.came_in = self.now
         self.led = False
+        if not self.playing:
+            self.started_listening = self.now
+            if self.now - self.stopped > 20:
+                self.harmony = Harmony()         # a long break, so probably something new
+        self.harmony.carry_on(self.step // 2)
         self.offset, self.feel, self.gaps, self.jumps = 0.0, 0.0, [], 0
         self.unheard = []
         self.doubt_since = self.bar_doubt = None
         self.playing = True
+        if not self.listen or self.asked:
+            self.join()
         if self.song:
             self.shift = 8 * (self.from_bar - 1)
             self.follower.place(self.shift + self.step // 2)
             self.elsewhere = 0
         self.drummer.crash_next = self.step % 16 == 0
         self._plan_bar()
+
+    def join(self, bass=True):
+        """From now on you can hear us. After a count-in the drums start, and the bass joins once it knows the chords."""
+        if not self.joined:
+            self.joined, self.joined_at = True, self.now
+            self.drummer.crash_next = True
+        if bass:
+            self.bass_in, self.asked = True, False
+
+    def come_in(self):
+        """You don't want to wait. Then we come in at the next bar, or as soon as we have a tempo."""
+        if not self.bass_in:
+            self.asked = True
+
+    @property
+    def progress(self):
+        """How far we are with learning, 0 to 1. Only for showing."""
+        waited = self.now - self.started_listening
+        return min(1.0, waited / min(LISTEN_MOST[1], LISTEN_MOST[0] * 4 * self.period))
+
+    def _ready(self):
+        """At every bar line: do we know this well enough to come in?"""
+        if self.asked:
+            return True
+        waited = self.now - self.started_listening
+        if self.harmony.heard_round() and self.harmony.score > READY:
+            return True
+        return waited > LISTEN_MOST[0] * 4 * self.period or waited > LISTEN_MOST[1]
 
     # ------------------------------------------------ following
 
@@ -326,7 +370,7 @@ class Band:
             return False             # in a song we already know the beat, so only listen for small changes
         if self.gaps and abs(error - self.gaps[-1][1]) > 0.09:
             self.jumps += 1
-            if self.jumps < 32:
+            if self.jumps < (HOP[1] if self.joined else HOP[0]):
                 return False
             self.gaps, self.jumps = [], 0
             if abs(error) > 0.12 and sure > 0.75:
@@ -563,6 +607,8 @@ class Band:
                 self.shift += 8 * self.jump
                 self.jump = 0
                 self.drummer.crash_next = True
+            if not self.bass_in and self._ready():
+                self.join()
             if self.song and self.song_bar >= self.song["bars"]:
                 self._finish(when)
                 return
@@ -578,6 +624,10 @@ class Band:
         def at(t):
             return int(round((t - self.sound_delay) * SAMPLE_RATE))
 
+        if not self.joined:
+            self._next_step(when)
+            return
+
         # A tiny bit of human wobble. Bass and kick stay tight.
         for drum, power in [] if self.resting else self.drummer.step(place, self.level):
             loose = 0.001 if drum in ("kick", "crash") else 0.003
@@ -588,27 +638,43 @@ class Band:
 
         move = None if self.resting and self.song_bar < 8 else self.bassist.step(place, self.chord, self._coming(), self.level)
         if move:
-            if move[0] == "play":
+            if not self.bass_in or move[0] == "play" and self._doubting(place):
+                self.bass.note_off(at(when))
+                self.bassist.playing = None          # try again as soon as we are sure
+            elif move[0] == "play":
                 self.bass.note_on(at(when), move[1], move[2])
             elif move[0] == "mute":
                 self.bass.mute(at(when), move[1], move[2])
             else:
                 self.bass.note_off(at(when))
+        self._next_step(when)
+
+    def _doubting(self, place):
+        """A wrong bass note hurts more than a missing one. So in doubt, leave it out."""
+        if self.song or self.chart or self.hold:
+            return False
+        return self.harmony.sure < (0.35 if place % 8 == 0 else 0.5)
+
+    def _next_step(self, when):
         self.log.append((when, self.step, self.chord))
         self.step += 1
         self.next_step += self.period / 4
 
     def _finish(self, when):
         """You stopped, so end the song properly: one last hit together."""
+        if not self.joined:
+            self.stop()
+            return
         at = int(round((when - self.sound_delay) * SAMPLE_RATE))
         self.kit.hit(at, "crash", 0.6)
         self.kit.hit(at, "kick", 0.7)
-        if self.chord[0] is not None:
+        if self.chord[0] is not None and self.bass_in:
             self.bass.note_on(at, Bassist.low(self.chord[0]), 0.7)
         self.stop()
 
     def stop(self):
-        self.playing = False
+        self.playing = self.joined = self.bass_in = self.asked = False
+        self.stopped = self.now
         self.sure_since, self.strums, self.played_since = None, [], None
         self.again = "fresh"
 
@@ -634,6 +700,7 @@ class Band:
     def half_or_double(self):
         """The same music can be counted slow or fast. Switch to the other one."""
         if self.playing and not self.song:
+            self.harmony = Harmony()             # everything we remember is twice too long or too short
             period = 2 * self.period if self.bpm > 100 else self.period / 2
             bar_line = self.next_step + (-self.step % 16) * self.period / 4
             self.start(period, bar_line)
@@ -659,6 +726,10 @@ class Band:
                 wait = next((i for i, on in enumerate(self.song["drums"][self.song_bar:]) if on), 0)
                 return f"{self.song['name']} | {where} | {chord_name(*self.chord)} | your part, band in {wait} bar(s)"
             return f"{self.song['name']} | {self.bpm:.0f} BPM | {where} | beat {self.step // 4 % 4 + 1} | {chord_name(*self.chord)}"
+        if not self.joined:
+            return f"{self.bpm:5.1f} BPM | learning your riff, then I come in | {chord_name(*self.chord)}"
+        if not self.bass_in:
+            return f"{self.bpm:5.1f} BPM | drums only, the bass is learning your riff | {chord_name(*self.chord)}"
         mood = ("calm", "medium", "strong", "full power")[self.level]
         extra = " | holding chord" if self.hold else " | knows what comes next" if self.harmony.known > 0.5 else ""
         return f"{self.bpm:5.1f} BPM | beat {self.step // 4 % 4 + 1} | {self.drummer.style} | {mood} | {chord_name(*self.chord)}{extra}"

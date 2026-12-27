@@ -1,6 +1,6 @@
 /* Shared by every page except the front page, which carries its own. */
 @font-face{font-family:Archivo;src:url(archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}
-:root{color-scheme:light dark;--red:light-dark(#ea4c33,#a92a17);--on:light-dark(#1a0d0a,#fff1ec);--blue:light-dark(#a9d7ea,#14404f);--ink:light-dark(#16120f,#f7f0ea);--bg:light-dark(#fff,#15110f);--dim:light-dark(#5a514b,#b9aea6);--line:light-dark(#d9d2cc,#3a322d);--field:light-dark(#fff,#211b18);--gold:#ffd04a;--bad:light-dark(#b3200c,#ff9d8a);--good:light-dark(#0b6b3a,#7bd88f)}
+:root{color-scheme:light dark;--red:light-dark(#b8401a,#8f2f12);--on:#fff;--blue:light-dark(#f6f1f0,#25130f);--ink:light-dark(#250d0a,#fbeee6);--bg:light-dark(#fff,#170b0a);--dim:light-dark(#6b514b,#c9aea4);--line:light-dark(#e2d8d5,#40261f);--field:light-dark(#fff,#25130f);--gold:#f2a52b;--bad:light-dark(#b3200c,#ff9d8a);--good:light-dark(#0b6b3a,#7bd88f)}
 *{box-sizing:border-box;min-width:0;margin:0}
 body{background:var(--bg);color:var(--ink);font:17px/1.55 Archivo,"Helvetica Neue",Arial,sans-serif;min-height:100vh;overflow-x:clip}
 h1,h2,h3{font-stretch:118%;font-weight:800;line-height:1.05;text-wrap:balance}
@@ -19,8 +19,8 @@ input:focus{border-color:var(--ink);outline:0}
 form{display:grid;gap:18px}.say{min-height:26px;font-weight:600}.say.bad{color:var(--bad)}.say.good{color:var(--good)}
 .dim{color:var(--dim)}small{font-size:15px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-/* sign in and connect: a red page with one white card */
-.solo{background:var(--red);color:var(--on)}
+/* sign in and connect: a sunburst page with one white card */
+.solo{background:radial-gradient(ellipse 80% 105% at 76% 46%,#f2a52b,#b8401a 48%,#2b0a08 98%) fixed;color:#fff}
 .card{background:var(--bg);color:var(--ink);border-radius:18px;padding:clamp(24px,4vw,40px);width:min(460px,100%);margin:clamp(20px,6vh,64px) auto;display:grid;gap:22px}
 .card h1{font-size:36px}
-.code{font-size:clamp(30px,8vw,44px);font-weight:900;font-stretch:118%;text-align:center;background:var(--gold);color:#16120f;border-radius:12px;padding:16px 8px;white-space:nowrap}
+.code{font-size:clamp(30px,8vw,44px);font-weight:800;font-stretch:118%;text-align:center;background:var(--blue);color:var(--ink);border-radius:12px;padding:16px 8px;white-space:nowrap}

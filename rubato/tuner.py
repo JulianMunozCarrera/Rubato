@@ -44,3 +44,17 @@ def reading(sound):
     exact = 69 + 12 * np.log2(hz / 440)
     note = int(round(exact))
     return {"note": NOTES[note % 12], "octave": note // 12 - 1, "cents": round(100 * (exact - note))}
+
+
+def strings(pitches, open_strings=(40, 45, 50, 55, 59, 64)):
+    """
+    Which of the six strings are ringing, 0 to 1 each? Only for the picture.
+    pitches: how strongly each piano key sounds. Goes from low to high, one note per string.
+    """
+    ringing, last = [0.0] * 6, 6
+    for key in np.flatnonzero(pitches > 0.3)[::-1]:              # from high to low
+        fits = [s for s in range(last) if open_strings[s] <= key + 21]
+        if fits:
+            last = fits[-1]
+            ringing[last] = round(float(pitches[key]), 2)
+    return ringing

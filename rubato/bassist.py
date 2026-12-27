@@ -34,7 +34,7 @@ class Bassist:
     def __init__(self, seed=0):
         self.random = np.random.default_rng(seed)
         self.line = None
-        self.playing = None      # the chord we are playing on
+        self.playing = None      # the root we are playing on
         self.note = None
 
     @staticmethod
@@ -61,10 +61,10 @@ class Bassist:
         low = self.low(root)
         power = (0.35, 0.6, 0.8, 0.95)[level]
         mark = self.line[place]
-        changed = chord != self.playing
-        if changed:
-            # New chord: hit its root right now, whatever the line says.
-            self.playing = chord
+        if root != self.playing:
+            # New chord: hit its root right now, whatever the line says. (If only the
+            # quality changed, you probably just moved a finger. Same bass note, so carry on.)
+            self.playing = root
             self.note = low
             return ("play", low, min(1.0, power + 0.1))
 

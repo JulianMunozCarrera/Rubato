@@ -5,11 +5,13 @@ Play live with Rubato.
 
 Two ways to start:
   - Count it in: mute the strings and hit them 4 times, evenly. The band
-    comes in on the next beat, at that speed. This is the best way.
-  - Or just play. It listens for a few seconds, then joins.
+    comes in on the next beat, at that speed. The bass waits until it
+    knows your chords.
+  - Or just play. It listens until it knows your riff, then joins.
 
 While you play, these keys work in the Terminal window:
     space  tap 4 times to set the speed, any time
+    enter  come in now, don't wait
     g      next groove (rock, half, funk, punk)
     f      play a fill at the end of this bar
     h      hold this chord (press again to let go)
@@ -69,6 +71,8 @@ def press(band, key):
         band.next_style()
     elif key == "f":
         band.drummer.fill_asked = True
+    elif key in ("\n", "\r"):
+        band.come_in()
     elif key == "h":
         band.hold = not band.hold
     elif key == "n":

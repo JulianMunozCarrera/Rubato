@@ -155,3 +155,36 @@ def test_a_song_starts_only_after_a_count_in():
     band = Band(song=fake_song())
     play(band, audio)
     assert not band.playing
+
+
+def loudest(out, start, end):
+    return np.abs(out[int(start * SAMPLE_RATE):int(end * SAMPLE_RATE)]).max()
+
+
+def test_listens_first_and_comes_in_once_it_knows_the_riff():
+    audio, beats, chords = make_band(LOOP * 6, lambda b: 90)
+    band = Band()
+    out = play(band, audio)
+    assert np.abs(out[:int((beats[16] - 0.1) * SAMPLE_RATE)]).max() == 0       # quiet for the whole first round
+    assert beats[16] < band.joined_at < beats[40]                             # then in, in the second or third
+    first = next(c for t, step, c in band.log if t > band.joined_at)
+    assert first == chords[int(np.argmin(np.abs(beats - band.joined_at - 0.05)))]
+
+
+def test_come_in_now_and_silence_while_listening():
+    audio, beats, _ = make_band(LOOP * 6, lambda b: 90)
+    band = Band()
+    band.come_in()
+    play(band, audio[:int(beats[16] * SAMPLE_RATE)])
+    assert band.joined and band.bass_in and band.joined_at < beats[14]
+
+
+def test_after_a_count_in_the_drums_start_and_the_bass_waits():
+    audio, _, _ = make_band(LOOP * 6, lambda b: 100)
+    band = Band()
+    notes = []
+    band.bass.note_on = lambda at, note, power: notes.append(at / SAMPLE_RATE)
+    start = count_in(100)
+    play(band, np.concatenate([start, audio[int(2 * SAMPLE_RATE):]]))
+    assert band.joined_at < len(start) / SAMPLE_RATE + 0.1
+    assert notes and notes[0] > band.joined_at + 4 * 2.4
