@@ -4,7 +4,7 @@ import sys
 
 parts = Analysis(
     ["launch.py"],
-    datas=[("rubato/app.html", "rubato"), ("sounds/bass.flac", "sounds"), ("sounds/drums.flac", "sounds"),
+    datas=[("rubato/app.html", "rubato"), ("rubato/archivo.woff2", "rubato"), ("sounds/bass.flac", "sounds"), ("sounds/drums.flac", "sounds"),
            ("sounds/index.json", "sounds"), ("models/basic_pitch.onnx", "models"), ("models/ears.onnx", "models")],
     hiddenimports=["rubato.songs", "rubato.stems", "webview"] if sys.platform == "darwin" else ["rubato.songs", "rubato.stems"],
     excludes=["torch", "matplotlib", "tkinter", "scipy", "pytest"],

@@ -1,0 +1,26 @@
+/* Shared by every page except the front page, which carries its own. */
+@font-face{font-family:Archivo;src:url(archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}
+:root{color-scheme:light dark;--red:light-dark(#ea4c33,#a92a17);--on:light-dark(#1a0d0a,#fff1ec);--blue:light-dark(#a9d7ea,#14404f);--ink:light-dark(#16120f,#f7f0ea);--bg:light-dark(#fff,#15110f);--dim:light-dark(#5a514b,#b9aea6);--line:light-dark(#d9d2cc,#3a322d);--field:light-dark(#fff,#211b18);--gold:#ffd04a;--bad:light-dark(#b3200c,#ff9d8a);--good:light-dark(#0b6b3a,#7bd88f)}
+*{box-sizing:border-box;min-width:0;margin:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.55 Archivo,"Helvetica Neue",Arial,sans-serif;min-height:100vh;overflow-x:clip}
+h1,h2,h3{font-stretch:118%;font-weight:800;line-height:1.05;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,52px)}h2{font-size:clamp(24px,3vw,32px);margin-bottom:16px}h3{font-size:20px}
+p{max-width:62ch}a{color:inherit}[hidden]{display:none!important}
+.band{padding:clamp(28px,4vw,56px) max(5vw,18px)}.in{max-width:1180px;margin:auto}
+nav{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px}nav b{font-size:24px;font-weight:900;font-stretch:118%;margin-right:auto}nav b a,nav a{text-decoration:none}nav a{font-weight:600}nav a:hover{text-decoration:underline}
+button,.btn{font:700 17px Archivo,sans-serif;min-height:48px;padding:0 22px;border-radius:24px;border:0;background:var(--ink);color:var(--bg);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+button:hover,.btn:hover{opacity:.85}button:disabled{opacity:.5;cursor:default}
+button.plain{background:none;color:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 6px;text-decoration:underline;border-radius:6px}
+button.plain.bad{color:var(--bad)}
+:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+label{display:grid;gap:6px;font-weight:600;font-size:16px}
+input{font:400 17px Archivo,sans-serif;min-height:48px;padding:0 14px;border:2px solid var(--line);border-radius:10px;background:var(--field);color:var(--ink);width:100%}
+input:focus{border-color:var(--ink);outline:0}
+form{display:grid;gap:18px}.say{min-height:26px;font-weight:600}.say.bad{color:var(--bad)}.say.good{color:var(--good)}
+.dim{color:var(--dim)}small{font-size:15px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* sign in and connect: a red page with one white card */
+.solo{background:var(--red);color:var(--on)}
+.card{background:var(--bg);color:var(--ink);border-radius:18px;padding:clamp(24px,4vw,40px);width:min(460px,100%);margin:clamp(20px,6vh,64px) auto;display:grid;gap:22px}
+.card h1{font-size:36px}
+.code{font-size:clamp(30px,8vw,44px);font-weight:900;font-stretch:118%;text-align:center;background:var(--gold);color:#16120f;border-radius:12px;padding:16px 8px;white-space:nowrap}

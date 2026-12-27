@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect the Rubato app</title><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css">
+</head>
+<body class="solo">
+<div class="band"><div class="in">
+<nav><b><a href="/">Rubato</a></b><a href="/jams">Your jams</a></nav>
+<main class="card">
+  <h1 id="title">Connect the app</h1>
+  <form id="ask"><p class="dim">Type the code that the Rubato app shows you.</p>
+    <label>Code<input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="9" placeholder="BKLM-RSTV" required></label>
+    <button>Next</button></form>
+  <div id="sure" hidden>
+    <p class="code" id="shown"></p>
+    <p style="margin:18px 0"><b id="device"></b> wants to add its jams to your account. Press Connect only if you see this same code in the app on your own computer right now.</p>
+    <button id="yes">Connect</button> <button class="plain" id="no" type="button">Cancel</button>
+  </div>
+  <p id="say" class="say" role="alert"></p>
+</main>
+</div></div>
+<script type="module" src="link.js"></script>
+</body>
+</html>

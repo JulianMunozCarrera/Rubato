@@ -58,3 +58,42 @@ def test_the_window_can_read_a_song_in_every_state():
         feed(studio, 0.5)
         json.dumps(studio.state())
     assert studio.band.volumes["guitar"] == 0.5
+
+
+def test_the_audio_interface_wins_from_the_microphone():
+    mac, card = "MacBook Pro Microphone", "Scarlett Solo USB"
+    assert app.best_input([mac, card], mac) == card
+    assert app.best_input([mac, "ZoomAudioDevice", "BlackHole 2ch"], mac) == mac
+    assert app.best_input([mac, card, "Other USB"], "Other USB") == "Other USB"
+
+
+def test_plugging_in_a_new_device_and_choosing(monkeypatch):
+    import sys
+    import types
+    devices = [{"name": "MacBook Pro Microphone", "max_input_channels": 1, "max_output_channels": 0},
+               {"name": "MacBook Pro Speakers", "max_input_channels": 0, "max_output_channels": 2}]
+    opened = []
+
+    class Stream:
+        latency = (0.01, 0.02)
+
+        def __init__(self, **settings):
+            opened.append(settings["device"])
+
+        def start(self):
+            pass
+
+        close = start
+    fake = types.SimpleNamespace(Stream=Stream, _terminate=lambda: None, _initialize=lambda: None,
+                                 query_devices=lambda kind=None: {"input": devices[0], "output": devices[1], None: devices}[kind])
+    monkeypatch.setitem(sys.modules, "sounddevice", fake)
+    studio = app.Studio()
+    studio.open_sound()
+    assert studio.card == "MacBook Pro Microphone" and studio.echo
+    devices.append({"name": "Scarlett Solo USB", "max_input_channels": 2, "max_output_channels": 2})
+    studio.do({"do": "sound"})
+    assert studio.card == "Scarlett Solo USB" and studio.speakers == "MacBook Pro Speakers" and not studio.echo
+    assert opened[-1] == (2, 1)
+    studio.do({"do": "sound", "guitar": "MacBook Pro Microphone", "speakers": "Scarlett Solo USB"})
+    assert opened[-1] == (0, 2) and studio.echo
+    json.dumps(studio.state())

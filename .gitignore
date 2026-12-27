@@ -11,3 +11,6 @@ models/kuielab_*
 licence.json
 build/
 dist/
+account.json
+web/node_modules/
+web/data/

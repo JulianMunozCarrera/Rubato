@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import numpy as np
 
 from .band import Band
-from . import plan, takes, tuner
+from . import account, plan, takes, tuner
 from .config import BLOCK, HOME, PACKED, SAMPLE_RATE, chord_name
 from .echo import EchoCanceller, is_microphone, room_check
 from .grooves import STYLES
@@ -31,11 +31,21 @@ from .songs import FOLDER, forget, open_song, open_stems
 
 PORT = 8321
 PAGE = os.path.join(os.path.dirname(__file__), "app.html")
+FONT = os.path.join(os.path.dirname(__file__), "archivo.woff2")
 TAKES = takes.FOLDER
 
 
 def name_of(number):
     return chord_name(number % 12, "min" if number > 11 else "maj")
+
+
+def best_input(names, usual):
+    """The guitar is probably in the audio interface, not in front of the Mac's microphone."""
+    if not is_microphone(usual):
+        return usual
+    pretend = ("blackhole", "zoom", "teams", "loopback", "aggregate", "soundflower", "virtual")      # made by apps, not real
+    real = [n for n in names if not is_microphone(n) and not any(word in n.lower() for word in pretend)]
+    return real[0] if real else usual
 
 
 class Studio:
@@ -56,12 +66,14 @@ class Studio:
         self.recording = False
         self.saved = None
         self.plan = plan.Plan()
+        self.account = account.Account()
         self.full = False                      # a free jam reached its time limit
         self.tuning = False
         self.recent = np.zeros(8192, dtype=np.float32)   # the last bit of guitar, for the tuner
         self.silent_for = 0.0                  # how long we have heard nothing at all
         self.learning = None                   # {"name", "done", "error"}
         self.stream = None
+        self.inputs, self.outputs, self.speakers = [], [], None    # the sound devices we can choose from
         self.echo = None                       # only when we listen through a microphone
         self.sent = np.zeros(BLOCK, dtype=np.float32)    # what we played last
         self.check, self.checked = None, False           # the soft "shhh" that measures the room
@@ -69,20 +81,42 @@ class Studio:
 
     # ---- sound ----
 
-    def open_sound(self):
+    def open_sound(self, guitar=None, speakers=None):
+        """
+        guitar, speakers: names of devices. Without a name, an audio interface wins
+        from the Mac's microphone, and the sound comes out where the Mac sends it.
+        """
+        self.close_sound()
         try:
             import sounddevice as sd
-            info = sd.query_devices(kind="input")
-            channels = min(2, info["max_input_channels"])
-            self.stream = sd.Stream(samplerate=SAMPLE_RATE, blocksize=BLOCK, channels=(channels, 2),
-                                    dtype="float32", latency="low", callback=self.on_audio)
-            self.delay = sum(self.stream.latency)
-            self.card = info["name"]
-            if is_microphone(self.card):
-                self.echo = EchoCanceller(self.delay)
-            self.stream.start()
+            # Forget the old list, or a cable you just plugged in stays invisible.
+            sd._terminate()
+            sd._initialize()
+            devices = list(sd.query_devices())
+            inputs = [d["name"] for d in devices if d["max_input_channels"] > 0]
+            outputs = [d["name"] for d in devices if d["max_output_channels"] > 0]
+            self.inputs, self.outputs = inputs, outputs
+            guitar = guitar if guitar in inputs else best_input(inputs, sd.query_devices(kind="input")["name"])
+            speakers = speakers if speakers in outputs else sd.query_devices(kind="output")["name"]
+            place = [next(i for i, d in enumerate(devices) if d["name"] == name and d[f"max_{way}_channels"] > 0)
+                     for name, way in ((guitar, "input"), (speakers, "output"))]
+            channels = min(2, devices[place[0]]["max_input_channels"])
+            stream = sd.Stream(samplerate=SAMPLE_RATE, blocksize=BLOCK, device=tuple(place), channels=(channels, 2),
+                               dtype="float32", latency="low", callback=self.on_audio)
+            self.delay = sum(stream.latency)
+            self.card, self.speakers = guitar, speakers
+            self.echo = EchoCanceller(self.delay) if is_microphone(guitar) else None
+            self.stream = stream
+            stream.start()
         except Exception as problem:
-            self.problem = f"No sound: {problem}"
+            self.problem = f"No sound: {problem}. Check the cable, then choose your guitar input at the top."
+
+    def close_sound(self):
+        if self.stream:
+            self.stream.close()
+        self.stream, self.card, self.problem, self.echo = None, None, None, None
+        self.check, self.checked = None, False
+        self.auto, self.channel, self.levels, self.heard = True, 0, np.zeros(2), np.zeros(2)
 
     def on_audio(self, mic, speakers, frames, when, status):
         for c in range(mic.shape[1]):
@@ -133,7 +167,7 @@ class Studio:
         if not song and not self.plan.pro and style not in plan.FREE_STYLES:
             raise ValueError("That groove is part of Rubato Pro.")
         self.full, self.tuning = False, False
-        self.finish_take()
+        self.finish_take(self.band)
         self.choice = {"song": song, "style": style}
         stems = open_stems(song) if song else None
         if stems:                    # the real record, without the guitar
@@ -153,11 +187,11 @@ class Studio:
 
     def leave(self):
         old, self.band = self.band, None
-        self.finish_take()
+        self.finish_take(old)
         if old:
             old.close()
 
-    def finish_take(self):
+    def finish_take(self, band=None):
         """Every take is saved by itself, so a good one is never lost."""
         self.recording = False
         guitar, playback = self.guitar, self.playback
@@ -173,6 +207,16 @@ class Studio:
         size = min(len(guitar), len(playback))
         save_recording(os.path.join(TAKES, name), guitar[:size], playback[:size], self.delay)
         self.saved = name
+        if band:
+            self.account.add(self.about(band, size * BLOCK / SAMPLE_RATE))
+
+    def about(self, band, seconds):
+        """The summary of a jam for your account. Only numbers and chord names, never sound."""
+        if band.song:
+            chords, style = [name_of(c) for c in band.song["chords"]], "song"
+        else:
+            chords, style = [chord_name(*c) for _, _, c in band.log if c[0] is not None], self.choice["style"]
+        return account.summary(self.title, style, seconds, band.bpm if band.song or band.log else 0, chords)
 
     def do(self, order):
         what = order.get("do")
@@ -193,8 +237,22 @@ class Studio:
             takes.delete(str(order["name"]))
         elif what == "unlock":
             self.plan.unlock(str(order["key"]))
+        elif what == "connect":
+            page = self.account.page if self.account.code else self.account.connect()
+            if order.get("open", True):
+                webbrowser.open(page)
+        elif what == "connect_cancel":
+            self.account.cancel()
+        elif what == "disconnect":
+            self.account.disconnect()
+        elif what == "my_page" and account.WEB:
+            webbrowser.open(account.WEB + "/jams")
         elif what == "sign_out":
             self.plan.sign_out()
+        elif what == "sound":
+            if band:
+                raise ValueError("Press Done first, then change the sound.")
+            self.open_sound(order.get("guitar"), order.get("speakers"))
         elif what == "input":
             self.auto, self.channel = False, int(order["value"]) % 2
         elif what == "forget":
@@ -282,10 +340,11 @@ class Studio:
 
     def state(self):
         band = self.band
-        base = {"card": self.card, "microphone": self.echo is not None, "problem": self.problem, "levels": [round(float(v), 4) for v in self.levels],
+        base = {"card": self.card, "speakers": self.speakers, "inputs": self.inputs, "outputs": self.outputs,
+                 "microphone": self.echo is not None, "problem": self.problem, "levels": [round(float(v), 4) for v in self.levels],
                 "input": self.channel, "delay": round(self.delay * 1000), "learning": self.learning, "checking": self.check is not None,
                 "saved": self.saved, "volumes": self.volumes, "speed": self.speed, "on": band is not None,
-                "plan": self.plan.state(), "full": self.full, "quiet": self.silent_for > 5}
+                "plan": self.plan.state(), "account": self.account.state(), "full": self.full, "quiet": self.silent_for > 5}
         if self.tuning:
             base["tuner"] = tuner.reading(self.recent)
         if band is None:
@@ -338,6 +397,11 @@ def handler_for(studio, port):
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")          # no other page may show ours inside it
+            if kind.startswith("text/html"):
+                self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+                                 "style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'")
             self.end_headers()
             self.wfile.write(body)
 
@@ -369,6 +433,8 @@ def handler_for(studio, port):
             path = self.path.split("?")[0]
             if path == "/":
                 self.send(open(PAGE, "rb").read(), "text/html; charset=utf-8")
+            elif path == "/archivo.woff2":
+                self.send(open(FONT, "rb").read(), "font/woff2")
             elif path == "/state":
                 self.send(studio.state())
             elif path == "/songs":
@@ -430,7 +496,7 @@ def open_window(address, server):
         return False
     threading.Thread(target=server.serve_forever, daemon=True).start()
     webview.settings["ALLOW_DOWNLOADS"] = True
-    webview.create_window("Rubato", address, width=1240, height=860, min_size=(760, 640), background_color="#131017")
+    webview.create_window("Rubato", address, width=1240, height=860, min_size=(760, 640), background_color="#ea4c33")
     webview.start()
     return True
 
@@ -445,6 +511,7 @@ def main():
     server = ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(studio, args.port))
     server.daemon_threads = True
     threading.Thread(target=studio.plan.refresh, daemon=True).start()
+    studio.account.send_soon()                 # jams from when there was no internet
     address = f"http://127.0.0.1:{args.port}"
     print(f"Rubato is running at {address}")
     print(studio.problem or f"Sound card: {studio.card}, delay {studio.delay * 1000:.0f} ms")

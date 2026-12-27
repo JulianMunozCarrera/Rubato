@@ -23,14 +23,18 @@ Join the Apple Developer Program (paid, yearly), so the app opens without a warn
 
 ## 4. Put the website online
 
-The page is `site/index.html`. It is one file, so any free host works. Add a 60 second video of you playing.
+The website is in `web/`. It needs a host that runs Node (or the `Dockerfile`) and a PostgreSQL database. `web/README.md` lists the settings.
+
+Then put the address in `LIVE` in `rubato/account.py` and tag a new version, so the Mac app shows the Connect button.
+
+Add a 60 second video of you playing to the front page. Before strangers sign up: turn on database backups, and try "Forgot your password" yourself.
 
 ## 5. Check the licences with someone who knows
 
 - **The song splitter is the problem.** Its code is MIT, but it was trained on MUSDB18, which is for educational use only. Before you charge money, get a splitter that clearly allows commercial use, or leave "Play along to a song" out of the paid app.
 - Rubato's own code is public with an MIT licence. Anyone may copy it, sell it, or remove the Pro check. Decide if you want that before you launch Pro.
 - Basic Pitch is Apache 2.0, POP909 is MIT, and the drum and bass sounds are CC0. Keep the credits.
-- You need a privacy policy, terms and a refund rule.
+- `web/public/privacy.html` says honestly what is saved, but a lawyer has not read it. You also need terms and a refund rule.
 
 ## 6. Switch on Pro
 

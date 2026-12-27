@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in to Rubato</title><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css">
+</head>
+<body class="solo">
+<div class="band"><div class="in">
+<nav><b><a href="/">Rubato</a></b></nav>
+<main class="card">
+  <h1 id="title">Sign in</h1>
+  <p id="lead" class="dim" hidden></p>
+  <form id="form">
+    <label id="nameBox" hidden>Your name<input id="name" autocomplete="name" maxlength="60"></label>
+    <label id="emailBox">Email<input id="email" type="email" autocomplete="email" maxlength="254" required></label>
+    <label id="passBox"><span id="passLabel">Password</span><input id="password" type="password" autocomplete="current-password" maxlength="200" required></label>
+    <button id="go">Sign in</button>
+    <p id="say" class="say" role="alert"></p>
+  </form>
+  <div><button class="plain" id="other" type="button">Make an account</button> <button class="plain" id="forgot" type="button">Forgot your password?</button></div>
+</main>
+</div></div>
+<script type="module" src="signin.js"></script>
+</body>
+</html>
