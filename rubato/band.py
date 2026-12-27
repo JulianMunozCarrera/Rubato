@@ -38,7 +38,7 @@ def as_number(chord):
 
 class Band:
     def __init__(self, sound_delay=0.0, style="rock", bpm=None, chart=None, follow=True,
-                 bass=True, drums=True, drum_volume=1.0, bass_volume=1.0, seed=0, live=False, song=None, from_bar=1, find_part=False):
+                 bass=True, drums=True, drum_volume=1.0, bass_volume=1.0, seed=0, microphone=False, live=False, song=None, from_bar=1, find_part=False):
         self.sound_delay = sound_delay
         self.song = song             # a song from songs.py, or None to just jam
         self.from_bar = from_bar
@@ -62,6 +62,7 @@ class Band:
 
         self.blocks = 0
         self.loud, self.usual, self.quiet_for = 0.0, 0.02, 0.0
+        self.microphone, self.presence = microphone, 0.0     # presence: how much of the last second you filled
         self.view = None             # the latest answer from the ears
         self.played_since = None     # when you started playing
 
@@ -111,7 +112,11 @@ class Band:
         self.blocks += 1
         loudness = float(np.sqrt(np.mean(block ** 2)))
         self.loud += 0.015 * (loudness - self.loud)
-        if loudness > SOFTEST:
+        # Through a microphone every drum hit leaves a tiny click behind, even after echo
+        # cancelling. So don't trust one loud moment, ask how full the last second was.
+        self.presence += 0.013 * ((loudness > SOFTEST) - self.presence)
+        there = loudness > SOFTEST and (not self.microphone or not self.playing or self.presence > 0.3)
+        if there:
             self.quiet_for = 0.0
             self.usual += 0.0006 * (loudness - self.usual)
             if self.played_since is None:
@@ -561,7 +566,7 @@ class Band:
             if self.song and self.song_bar >= self.song["bars"]:
                 self._finish(when)
                 return
-            if self.quiet_for > (9 if self.song else min(7, 6.5 * self.period)):
+            if self.quiet_for > (9 if self.song else min(5, 5 * self.period)):
                 self._finish(when)
                 return
             if self.step // 16 % 8 == 0 and self.log and not self.song:

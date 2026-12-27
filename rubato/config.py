@@ -2,6 +2,15 @@
 All the important numbers live here, so there is one place to change them.
 """
 
+import os
+import sys
+
+# Your songs, takes and licence live here. When you run the code that is the
+# project folder. In the Mac app it is Music/Rubato, because an app can't write inside itself.
+PACKED = getattr(sys, "frozen", False)
+HOME = os.path.expanduser("~/Music/Rubato") if PACKED else os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+os.makedirs(HOME, exist_ok=True)
+
 # How many audio samples we get per second. 44100 is the normal CD quality rate.
 SAMPLE_RATE = 44100
 

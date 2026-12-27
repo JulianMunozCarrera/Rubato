@@ -27,10 +27,10 @@ import tempfile
 import numpy as np
 import soundfile as sf
 
-from .config import BLOCK, SAMPLE_RATE, chord_name
+from .config import HOME, BLOCK, SAMPLE_RATE, chord_name
 from .ears import NO_CHORD, Ears
 
-FOLDER = os.path.join(os.path.dirname(__file__), "..", "songs")
+FOLDER = os.path.join(HOME, "songs")
 HOP = 256
 TICKS = SAMPLE_RATE / HOP
 

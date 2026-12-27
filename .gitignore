@@ -8,3 +8,6 @@ songs/
 *.mp3
 takes/
 models/kuielab_*
+licence.json
+build/
+dist/

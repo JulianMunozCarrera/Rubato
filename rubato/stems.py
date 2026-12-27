@@ -14,7 +14,9 @@ import subprocess
 
 import numpy as np
 
-FOLDER = os.path.join(os.path.dirname(__file__), "..", "models")
+from .config import HOME
+
+FOLDER = os.path.join(HOME, "models")
 SOURCE = "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/"
 HOP, BINS = 1024, 2048
 # How finely each network looks at pitch. Low notes need a longer look.
@@ -24,6 +26,7 @@ NAMES = ("drums", "bass", "vocals", "guitar")
 
 def model_file(name):
     """The networks are 30 MB each, so they are fetched once, the first time you need them."""
+    os.makedirs(FOLDER, exist_ok=True)
     path = os.path.join(FOLDER, f"kuielab_a_{name}.onnx")
     if not os.path.exists(path):
         print(f"Getting the {name} splitter (30 MB, only this once)...", flush=True)

@@ -21,7 +21,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import numpy as np
 
 from .band import Band
-from .config import BLOCK, SAMPLE_RATE, chord_name
+from . import plan, takes, tuner
+from .config import BLOCK, HOME, PACKED, SAMPLE_RATE, chord_name
+from .echo import EchoCanceller, is_microphone, room_check
 from .grooves import STYLES
 from .jam import save_recording
 from .player import Player
@@ -29,7 +31,7 @@ from .songs import FOLDER, forget, open_song, open_stems
 
 PORT = 8321
 PAGE = os.path.join(os.path.dirname(__file__), "app.html")
-TAKES = os.path.join(os.path.dirname(__file__), "..", "takes")
+TAKES = takes.FOLDER
 
 
 def name_of(number):
@@ -53,8 +55,16 @@ class Studio:
         self.guitar, self.playback = [], []
         self.recording = False
         self.saved = None
+        self.plan = plan.Plan()
+        self.full = False                      # a free jam reached its time limit
+        self.tuning = False
+        self.recent = np.zeros(8192, dtype=np.float32)   # the last bit of guitar, for the tuner
+        self.silent_for = 0.0                  # how long we have heard nothing at all
         self.learning = None                   # {"name", "done", "error"}
         self.stream = None
+        self.echo = None                       # only when we listen through a microphone
+        self.sent = np.zeros(BLOCK, dtype=np.float32)    # what we played last
+        self.check, self.checked = None, False           # the soft "shhh" that measures the room
         self.lock = threading.Lock()
 
     # ---- sound ----
@@ -66,9 +76,11 @@ class Studio:
             channels = min(2, info["max_input_channels"])
             self.stream = sd.Stream(samplerate=SAMPLE_RATE, blocksize=BLOCK, channels=(channels, 2),
                                     dtype="float32", latency="low", callback=self.on_audio)
-            self.stream.start()
             self.delay = sum(self.stream.latency)
             self.card = info["name"]
+            if is_microphone(self.card):
+                self.echo = EchoCanceller(self.delay)
+            self.stream.start()
         except Exception as problem:
             self.problem = f"No sound: {problem}"
 
@@ -82,15 +94,35 @@ class Studio:
             self.channel = 1 - self.channel
         band = self.band
         block = mic[:, min(self.channel, mic.shape[1] - 1)].copy()
+        if self.echo and frames == BLOCK:
+            block = self.echo.clean(block, self.sent)      # take our own sound out of the mic
+        self.silent_for = 0.0 if np.abs(block).max() > 0.004 else self.silent_for + frames / SAMPLE_RATE
+        if self.tuning:
+            self.recent = np.concatenate([self.recent[len(block):], block])
         if band is None:
             speakers[:] = 0
+            self.sent = np.zeros(BLOCK, dtype=np.float32)
             return
+        if self.check is not None:
+            # Measure the room first. The band waits.
+            sound, self.check = self.check[:BLOCK], self.check[BLOCK:]
+            if len(self.check) == 0:
+                self.check = None
+            if len(sound) == BLOCK:
+                self.sent = sound
+                speakers[:] = sound[:, None]
+                return
         if isinstance(band, Player):
             band.volumes, band.speed = self.volumes, self.speed
         else:
             band.drum_volume, band.bass_volume = self.volumes["drums"], self.volumes["bass"]
         out = 0.9 * band.process(block)
         speakers[:] = out
+        if isinstance(band, Band) and not self.plan.pro and len(self.guitar) * BLOCK > 60 * plan.FREE_MINUTES * SAMPLE_RATE:
+            self.full = True
+            speakers[:] = 0
+            return
+        self.sent = out.mean(axis=1)
         if self.recording and (band.playing or not isinstance(band, Player)):
             self.guitar.append(block)
             self.playback.append(out.mean(axis=1))
@@ -98,6 +130,9 @@ class Studio:
     # ---- what the buttons do ----
 
     def load(self, song=None, style="rock", from_bar=1):
+        if not song and not self.plan.pro and style not in plan.FREE_STYLES:
+            raise ValueError("That groove is part of Rubato Pro.")
+        self.full, self.tuning = False, False
         self.finish_take()
         self.choice = {"song": song, "style": style}
         stems = open_stems(song) if song else None
@@ -105,11 +140,14 @@ class Studio:
             band = Player(open_song(song), stems, self.delay, from_bar, self.speed)
         else:
             band = Band(sound_delay=self.delay, style=style, song=open_song(song) if song else None,
-                        from_bar=from_bar, live=True)
+                        from_bar=from_bar, live=True, microphone=self.echo is not None)
         self.guitar, self.playback, self.saved = [], [], None
         old, self.band = self.band, band
         self.title = song or "Free jam"
         self.recording = True
+        if self.echo and not self.checked and isinstance(band, Band):
+            self.checked = True
+            self.check = np.concatenate([room_check(), np.zeros(SAMPLE_RATE // 2 // BLOCK * BLOCK, dtype=np.float32)])
         if old:
             old.close()
 
@@ -149,6 +187,14 @@ class Studio:
             self.volumes = {**self.volumes, what: float(np.clip(order["value"], 0, 1.5))}
         elif what == "speed":
             self.speed = float(np.clip(order["value"], 0.5, 1.1))
+        elif what == "tuner":
+            self.tuning = bool(order.get("on"))
+        elif what == "delete_take":
+            takes.delete(str(order["name"]))
+        elif what == "unlock":
+            self.plan.unlock(str(order["key"]))
+        elif what == "sign_out":
+            self.plan.sign_out()
         elif what == "input":
             self.auto, self.channel = False, int(order["value"]) % 2
         elif what == "forget":
@@ -192,10 +238,11 @@ class Studio:
         self.learning = {"name": name, "done": False, "error": None}
 
         def work():
-            command = [sys.executable, "-m", "rubato.songs", path, "--name", name] + (["--bpm", str(bpm)] if bpm else [])
+            program = [sys.executable, "--learn"] if PACKED else [sys.executable, "-m", "rubato.songs"]
+            command = program + [path, "--name", name] + (["--bpm", str(bpm)] if bpm else [])
             with tempfile.TemporaryFile("w+") as mistakes:
                 program = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=mistakes, text=True,
-                                           cwd=os.path.join(os.path.dirname(__file__), ".."))
+                                           cwd=HOME)
                 for line in program.stdout:              # "Taking out the drums: 40%"
                     if line.strip() and not program.poll():
                         self.learning = {"name": name, "done": False, "error": None, "now": line.strip()[:80]}
@@ -235,9 +282,12 @@ class Studio:
 
     def state(self):
         band = self.band
-        base = {"card": self.card, "problem": self.problem, "levels": [round(float(v), 4) for v in self.levels],
-                "input": self.channel, "delay": round(self.delay * 1000), "learning": self.learning,
-                "saved": self.saved, "volumes": self.volumes, "speed": self.speed, "on": band is not None}
+        base = {"card": self.card, "microphone": self.echo is not None, "problem": self.problem, "levels": [round(float(v), 4) for v in self.levels],
+                "input": self.channel, "delay": round(self.delay * 1000), "learning": self.learning, "checking": self.check is not None,
+                "saved": self.saved, "volumes": self.volumes, "speed": self.speed, "on": band is not None,
+                "plan": self.plan.state(), "full": self.full, "quiet": self.silent_for > 5}
+        if self.tuning:
+            base["tuner"] = tuner.reading(self.recent)
         if band is None:
             return base
         if isinstance(band, Player):
@@ -291,6 +341,28 @@ def handler_for(studio, port):
             self.end_headers()
             self.wfile.write(body)
 
+        def send_sound(self, body, save_as=None):
+            """Browsers ask for a piece at a time when you skip through a recording."""
+            start, end, code = 0, len(body) - 1, 200
+            wanted = self.headers.get("Range", "")
+            if wanted.startswith("bytes=") and wanted[6:].split("-")[0].isdigit():
+                a, _, b = wanted[6:].partition("-")
+                start, code = min(int(a), end), 206
+                end = min(int(b), end) if b.isdigit() else end
+            self.send_response(code)
+            self.send_header("Content-Type", "audio/wav")
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(end - start + 1))
+            if code == 206:
+                self.send_header("Content-Range", f"bytes {start}-{end}/{len(body)}")
+            if save_as:
+                self.send_header("Content-Disposition", f'attachment; filename="{file_name(save_as[:-4])}.wav"')
+            self.end_headers()
+            try:
+                self.wfile.write(body[start:end + 1])
+            except ConnectionError:
+                self.close_connection = True         # they skipped ahead or closed the player
+
         def do_GET(self):
             if not self.ours():
                 return self.send({"error": "no"}, code=403)
@@ -301,6 +373,15 @@ def handler_for(studio, port):
                 self.send(studio.state())
             elif path == "/songs":
                 self.send(studio.songs())
+            elif path == "/takes":
+                self.send(takes.all_takes())
+            elif path == "/listen":
+                from urllib.parse import parse_qs, urlparse
+                asked = parse_qs(urlparse(self.path).query)
+                try:
+                    self.send_sound(takes.mix(asked["name"][0]), asked["name"][0] if asked.get("save") else None)
+                except (KeyError, ValueError) as problem:
+                    self.send({"error": str(problem)}, code=404)
             elif path == "/map":
                 self.send(studio.map())
             else:
@@ -339,6 +420,21 @@ def handler_for(studio, port):
     return Handler
 
 
+def open_window(address, server):
+    """In the Mac app, Rubato gets its own window. Returns False if that isn't possible."""
+    if not PACKED:
+        return False
+    try:
+        import webview
+    except ImportError:
+        return False
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    webview.settings["ALLOW_DOWNLOADS"] = True
+    webview.create_window("Rubato", address, width=1240, height=860, min_size=(760, 640), background_color="#131017")
+    webview.start()
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser(description="Open the Rubato app.")
     parser.add_argument("--port", type=int, default=PORT)
@@ -348,10 +444,14 @@ def main():
     studio.open_sound()
     server = ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(studio, args.port))
     server.daemon_threads = True
+    threading.Thread(target=studio.plan.refresh, daemon=True).start()
     address = f"http://127.0.0.1:{args.port}"
     print(f"Rubato is running at {address}")
     print(studio.problem or f"Sound card: {studio.card}, delay {studio.delay * 1000:.0f} ms")
     print("Press Ctrl+C here to quit.")
+    if not args.no_browser and open_window(address, server):
+        studio.leave()
+        os._exit(0)
     if not args.no_browser:
         webbrowser.open(address)
     try:

@@ -41,8 +41,27 @@ h1{font:800 clamp(40px,5.4vw,66px)/.98 var(--cond);letter-spacing:-.01em;max-wid
 .empty{color:var(--dim);padding:22px 6px}
 h2{font:700 20px/1.2 var(--cond);margin-bottom:8px}
 .side p{color:var(--dim);font-size:15px;margin-bottom:14px}
-.grooves{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:40px}
-.grooves button{background:var(--panel);border-radius:8px;padding:13px;font:700 19px/1 var(--cond);text-transform:capitalize}
+.lead{color:var(--dim);font-size:18px;max-width:46ch;margin:-12px 0 24px}
+.grooves{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:52px}
+.grooves button{background:var(--panel);border-radius:12px;padding:20px 18px;text-align:left;font:700 25px/1.1 var(--cond);text-transform:capitalize}
+.grooves small{display:block;margin-top:8px;font:400 14px/1.35 var(--body);color:var(--dim);text-transform:none}
+.grooves button:hover small{color:#1d1406}
+.row{display:flex;align-items:center;gap:12px;margin-bottom:10px}.row h2{margin:0}.row .chip{margin-left:auto}
+.dim{color:var(--dim);font-size:14px}.tag{font-size:12px;color:var(--amber);border:1px solid currentColor;border-radius:5px;padding:1px 7px}
+.set{margin-bottom:44px}
+.take{flex:1;display:flex;align-items:center;gap:14px;padding:12px 6px;min-width:0}
+.take strong{font:700 20px/1.1 var(--cond);text-transform:capitalize}
+.take audio{height:34px;flex:1;min-width:120px;max-width:300px;margin-left:auto}
+.play{width:36px;height:36px;border-radius:50%;background:var(--panel);flex:none;font-size:13px}.play:hover{background:var(--amber);color:#1d1406}
+.drop{text-decoration:none}
+.tuner,.pro{background:var(--panel);border-radius:12px;padding:18px 20px;margin-bottom:36px}
+.pitch{display:flex;align-items:baseline;gap:14px}.pitch b{font:800 56px/1 var(--cond)}.pitch span{color:var(--dim)}
+.dial{position:relative;height:26px;margin-top:12px;border-radius:6px;background:var(--line)}
+.dial i{position:absolute;left:50%;top:0;bottom:0;width:2px;background:var(--dim)}
+.dial b{position:absolute;left:50%;top:3px;bottom:3px;width:6px;margin-left:-3px;border-radius:3px;background:var(--coral);transition:left .1s}
+.dial b.good{background:var(--ok);width:14px;margin-left:-7px}
+.pro .main{display:block;text-align:center;text-decoration:none}
+.info{background:var(--panel);color:var(--dim)}
 .grooves button:hover{background:var(--amber);color:#1d1406}
 .teach{display:block;border:1.5px dashed var(--line);border-radius:10px;padding:20px;cursor:pointer;text-align:center;color:var(--dim)}
 .teach:hover,.teach.over{border-color:var(--amber);color:var(--text)}
@@ -90,7 +109,8 @@ h2{font:700 20px/1.2 var(--cond);margin-bottom:8px}
 .fader b{color:var(--text);font-weight:600;min-width:3em}
 .fader{display:flex;align-items:center;gap:9px;color:var(--dim);font-size:14px}
 .fader input{width:100px;accent-color:var(--amber)}
-@media (max-width:860px){.home{grid-template-columns:1fr;gap:40px}.now{grid-template-columns:1fr}.page{padding:20px}.song{grid-template-columns:1fr auto}.song span:last-child{display:none}.rings i{width:56px;height:56px}.top{flex-wrap:wrap;gap:12px}.map{gap:0}.parts button{font-size:0}}
+@media (max-width:1000px){.home{grid-template-columns:1fr;gap:40px}}
+@media (max-width:860px){.grooves{grid-template-columns:1fr 1fr}.take{flex-wrap:wrap}.now{grid-template-columns:1fr}.page{padding:20px}.song{grid-template-columns:1fr auto}.song span:last-child{display:none}.rings i{width:56px;height:56px}.top{flex-wrap:wrap;gap:12px}.map{gap:0}.parts button{font-size:0}}
 @media (prefers-reduced-motion:no-preference){.rings i{transition:background .08s}}
 </style>
 </head>
@@ -106,14 +126,28 @@ h2{font:700 20px/1.2 var(--cond);margin-bottom:8px}
 
   <main class="home" id="setlist">
     <section>
-      <h1>What are we playing?</h1>
+      <h1>Just start playing.</h1>
+      <p class="lead">Pick a feel and play anything. The band finds your tempo and chords, and joins in.</p>
+      <div class="grooves" id="grooves"></div>
+      <div class="row"><h2>Your takes</h2><span class="dim" id="takecount"></span></div>
+      <ul class="set" id="takes"></ul>
+      <div class="row"><h2>Play along to a song</h2><span class="tag">Beta</span></div>
       <ul class="set" id="songs"></ul>
     </section>
     <aside class="side">
-      <h2>Just jam</h2>
-      <p>No song. Play anything and the band follows your chords.</p>
-      <div class="grooves" id="grooves"></div>
-      <h2>Teach it a song</h2>
+      <div class="tuner" id="tuner">
+        <div class="row"><h2>Tuner</h2><button class="chip" id="tune">Turn on</button></div>
+        <div id="tunebox" hidden><div class="pitch"><b id="tnote">...</b><span id="thint">Play one string</span></div><div class="dial"><i></i><b id="needle"></b></div></div>
+      </div>
+      <div class="pro" id="pro" hidden>
+        <h2 id="prohead">Rubato Pro</h2>
+        <p id="protext"></p>
+        <a class="main" id="buy" target="_blank" rel="noopener">Get Pro</a>
+        <form class="form" id="keyform"><input id="key" placeholder="Licence key" aria-label="Licence key" autocomplete="off" maxlength="100"><button class="key" id="unlock">Unlock</button></form>
+        <button class="chip" id="signout" hidden>Remove Pro from this computer</button>
+        <p class="note" id="pronote" role="status"></p>
+      </div>
+      <h2>Add a song</h2>
       <p>Use a file you own. It stays on this computer.</p>
       <label class="teach" id="teach"><input type="file" id="file" accept="audio/*,.m4a,.mp3,.wav,.flac"><span id="picked">Drop a song here, or click to choose one</span></label>
       <form class="form" id="form" hidden>
@@ -159,7 +193,7 @@ h2{font:700 20px/1.2 var(--cond);margin-bottom:8px}
 <script>
 const $=id=>document.getElementById(id), make=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
 const send=async o=>{const r=await fetch('/do',{method:'POST',body:JSON.stringify(o)});if(!r.ok)say((await r.json()).error,true);look()};
-let S={},song=null,seen=0,wasOn=false,file=null,busy=false,lastSaved=null;
+let S={},song=null,seen=0,wasOn=false,file=null,busy=false;
 const hue={C:18,'C#':262,D:44,'D#':300,E:168,F:350,'F#':210,G:96,'G#':240,A:30,'A#':325,B:190};
 const colour=c=>`hsl(${hue[c.replace('m','')]??0} ${c.endsWith('m')?38:62}% ${c.endsWith('m')?58:62}%)`;
 const clock=s=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
@@ -168,7 +202,7 @@ function show(el,on){el.hidden=!on}
 
 async function songs(){
   const list=await(await fetch('/songs')).json(),box=$('songs');box.replaceChildren();
-  if(!list.length)box.append(make('li','empty','No songs yet. Teach it one, or just jam.'));
+  if(!list.length)box.append(make('li','empty','No songs yet. Add one on this page.'));
   for(const s of list){
     const li=make('li'),b=make('button','song');
     b.append(make('strong','',s.name),make('span','',s.chords.join('  ')),make('span','',`${s.bpm} BPM, ${clock(s.seconds)}`));
@@ -178,7 +212,43 @@ async function songs(){
     li.append(b,x);box.append(li);
   }
 }
-for(const g of['rock','half','funk','punk']){const b=make('button','',g==='half'?'half time':g);b.onclick=()=>send({do:'jam',style:g});$('grooves').append(b)}
+const feels={rock:['Rock','Straight and solid'],half:['Half time','Slow and heavy'],funk:['Funk','Busy, with space'],punk:['Punk','Fast and loud']},feelButtons={};
+for(const g in feels){const b=make('button','',feels[g][0]);b.append(make('small','',feels[g][1]));b.onclick=()=>{const p=S.plan;if(p&&p.styles&&!p.styles.includes(g)){$('pro').scrollIntoView({block:'center'});tell(`${feels[g][0]} is part of Pro.`);return}send({do:'jam',style:g})};$('grooves').append(b);feelButtons[g]=b}
+
+let allTakes=false;
+async function takes(){
+  const list=await(await fetch('/takes')).json(),box=$('takes'),most=S.plan&&S.plan.takes,few=most||(allTakes?list.length:4);box.replaceChildren();
+  $('takecount').textContent=list.length?`${list.length} saved`:'';
+  if(!list.length)box.append(make('li','empty','Every jam is saved by itself. Your first one will show up here.'));
+  for(const t of list.slice(0,few)){
+    const li=make('li'),d=make('div','take'),go=make('button','play','\u25B6'),url='/listen?name='+encodeURIComponent(t.name),nice=t.title.toLowerCase();
+    go.setAttribute('aria-label',`Listen to ${nice} from ${t.day}, ${t.time}`);
+    go.onclick=()=>{document.querySelectorAll('.take audio').forEach(a=>a.remove());const a=make('audio');a.controls=true;a.src=url;d.append(a);a.play()};
+    d.append(go,make('strong','',nice),make('span','dim',`${t.day}, ${t.time}, ${clock(t.seconds)}`));
+    const save=make('a','drop','Download');save.href=url+'&save=1';save.setAttribute('download','');
+    const x=make('button','drop','Delete');x.onclick=async()=>{if(x.dataset.sure){await send({do:'delete_take',name:t.name});takes()}else{x.dataset.sure=1;x.textContent='Delete forever?';setTimeout(()=>{delete x.dataset.sure;x.textContent='Delete'},3000)}};
+    li.append(d,save,x);box.append(li);
+  }
+  if(list.length>few){const li=make('li'),b=make('button','drop',most?`${list.length-few} older ones are safe on your computer. Pro shows them all.`:`Show all ${list.length}`);if(!most)b.onclick=()=>{allTakes=true;takes()};li.append(b);box.append(li)}
+}
+
+$('tune').onclick=()=>send({do:'tuner',on:$('tunebox').hidden});
+function tuner(){
+  const on='tuner' in S;show($('tunebox'),on);$('tune').textContent=on?'Turn off':'Turn on';if(!on)return;
+  const t=S.tuner;if(!t){$('thint').textContent='Play one string';return}
+  const good=Math.abs(t.cents)<=5;$('tnote').textContent=t.note;$('needle').style.left=50+t.cents*.92+'%';$('needle').classList.toggle('good',good);
+  $('thint').textContent=good?'In tune':t.cents<0?'Too low, tighten it':'Too high, loosen it';
+}
+function tell(text,bad){$('pronote').textContent=text;$('pronote').className='note'+(bad?' bad':'')}
+function plan(){
+  const p=S.plan;show($('pro'),p.selling);if(!p.selling)return;
+  $('prohead').textContent=p.pro?'You have Pro. Thank you!':'Rubato Pro';
+  $('protext').textContent=p.pro?'Every groove, jams as long as you like, and all your takes.':`All four grooves, jams longer than ${p.minutes} minutes, and every take you ever saved.`;
+  $('buy').href=p.checkout;show($('buy'),!p.pro);show($('keyform'),!p.pro);show($('signout'),p.pro);
+  for(const g in feelButtons)feelButtons[g].querySelector('small').textContent=feels[g][1]+(p.styles&&!p.styles.includes(g)?'. Pro':'');
+}
+$('keyform').onsubmit=async e=>{e.preventDefault();$('unlock').disabled=true;tell('Checking...');const r=await fetch('/do',{method:'POST',body:JSON.stringify({do:'unlock',key:$('key').value})});$('unlock').disabled=false;if(r.ok){tell('Unlocked. Enjoy!');$('key').value='';takes()}else tell((await r.json()).error,true)};
+$('signout').onclick=()=>send({do:'sign_out'}).then(()=>{tell('');takes()});
 
 function pick(f){if(!f)return;file=f;$('picked').textContent=f.name;$('name').value=f.name.replace(/\.[^.]+$/,'').replace(/^\d+([-.]\d+)?[\s.-]+/,'');show($('form'),true);$('name').focus();say('')}
 $('file').onchange=e=>pick(e.target.files[0]);
@@ -230,7 +300,7 @@ function draw(){
   if(key!==shownNext){shownNext=key;const[a,m,z]=key.split('|');$('soon').replaceChildren(document.createTextNode(a||''),make('b','',m||''),document.createTextNode(z||''))}
 }
 function stage(){
-  const p=S.playing;show($('now'),p);show($('count'),!p);
+  const p=S.playing&&!S.full;show($('now'),p);show($('count'),!p);
   $('facts').textContent=p?`${Math.round(S.bpm)} BPM, take ${clock(S.take)}`:song?`${Math.round(song.bpm)} BPM, ${song.bars.length} bars`:'Free jam';
   $('hold').classList.toggle('on',!!S.hold);$('repeat').classList.toggle('on',S.repeat!=null);
   $('speed').textContent=Math.round(S.speed*100)+'%';
@@ -243,21 +313,25 @@ function stage(){
       $('ask').textContent=S.counting?'Get ready':'Guitar ready?';
       $('hint').textContent=S.counting?'You come in right after 4.':`You get 4 clicks, then the real band plays and you are the guitar. Starts at ${from.name}, first chord ${song.bars[Math.floor(S.bar)].chords[0][1]}.`;
       $('head').style.left=(S.bar/song.bars.length*100)+'%';return}
-    $('ask').textContent='Mute your strings and hit them 4 times';
-    $('hint').textContent=song?'Hit evenly, at the speed of the song. Bar 1 starts right after the 4th hit. You can also tap the space bar.':S.guess[1]>.25?`Or keep playing. It sounds like ${S.guess[0]} BPM so far.`:'Hit evenly, at the speed you want. Or just start playing and the band will join.';
+    if(S.checking){$('ask').textContent='Checking your room';$('hint').textContent='You will hear a soft shhh. Stay quiet for 2 seconds.';show($('rings'),false);return}
+    if(S.quiet){$('ask').textContent='I can\u2019t hear you yet';$('hint').textContent=S.microphone?'Play a little louder, or closer to the computer.':'Is the guitar plugged in and its volume up? Turn up the gain knob on your audio interface, or try the other input at the top.';return}
+    $('ask').textContent=song?'Mute your strings and hit them 4 times':'Just start playing';
+    $('hint').textContent=song?'Hit evenly, at the speed of the song. Bar 1 starts right after the 4th hit. You can also tap the space bar.':S.guess[1]>.25?`Keep going. It sounds like ${S.guess[0]} BPM so far.`:'The band joins after a few seconds. In a hurry? Mute your strings and hit them 4 times to count it in.';
   }
 }
 async function look(){
   try{
     const r=await fetch('/state');S=await r.json();seen=performance.now();
-    show($('warn'),!!S.problem);$('warn').textContent=S.problem||'';
+    const tip=!S.problem&&S.microphone?'No audio interface, so I am listening through '+S.card+'. Play close to it. Headphones work best.':'';
+    const stop=S.full?`That was ${S.plan.minutes} minutes, the most for a free jam. Your take is safe. Press Done, or start over.`:'';
+    show($('warn'),!!(S.problem||stop||tip));$('warn').textContent=S.problem||stop||tip;$('warn').classList.toggle('info',!S.problem);document.querySelectorAll('[data-input]').forEach(b=>show(b,!S.microphone));
     const v=S.levels[S.input]||0,db=Math.max(0,Math.min(1,(20*Math.log10(v+1e-5)+60)/54));$('level').style.transform=`scaleX(${db})`;$('level').classList.toggle('hot',v>.3);
     document.querySelectorAll('[data-input]').forEach(b=>b.classList.toggle('on',+b.dataset.input===S.input));
     learning(S.learning);
     const id=S.on?S.title+'|'+S.song:'';
-    if(id!==wasOn){wasOn=id;show($('setlist'),!S.on);show($('stage'),S.on);shownChord=shownNext='';if(S.on)await open();else songs()}
+    if(id!==wasOn){wasOn=id;show($('setlist'),!S.on);show($('stage'),S.on);shownChord=shownNext='';if(S.on)await open();else{songs();takes()}}
     if(S.on)stage();
-    else if(S.saved&&S.saved!==lastSaved){lastSaved=S.saved;say(`Saved your take in the takes folder: ${S.saved}`,false,true)}
+    else{tuner();plan()}
   }catch(e){show($('warn'),true);$('warn').textContent='Rubato stopped. Start it again in Terminal, then reload this page.'}
 }
 (async function forever(){await look();setTimeout(forever,S.on?70:140)})();

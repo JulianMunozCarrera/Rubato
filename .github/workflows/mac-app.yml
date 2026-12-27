@@ -1,0 +1,40 @@
+# Builds Rubato.app on a real Mac and attaches it to a release.
+# It runs when you push a version tag:  git tag v0.1.0  then  git push origin v0.1.0
+name: Mac app
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pywebview pyinstaller
+      - name: Test
+        run: python -m pytest -q tests/test_app.py tests/test_band.py tests/test_chord_memory.py tests/test_echo.py tests/test_player.py tests/test_product.py
+      - name: Pack
+        run: pyinstaller --noconfirm rubato.spec
+      - name: Check that the packed app really starts
+        run: |
+          dist/Rubato.app/Contents/MacOS/Rubato --no-browser &
+          for i in $(seq 30); do curl -fs http://127.0.0.1:8321/state && break; sleep 1; done
+          curl -f http://127.0.0.1:8321/state
+      - run: ditto -c -k --keepParent dist/Rubato.app Rubato-Mac.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rubato-Mac
+          path: Rubato-Mac.zip
+      - name: Add it to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        run: gh release create "$GITHUB_REF_NAME" Rubato-Mac.zip --title "Rubato $GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
